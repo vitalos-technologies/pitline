@@ -10,7 +10,7 @@ title: Carry out the 3 Dec owner decisions: record D30, prepare Stripe live, hol
 status: blocked
 started: 2026-12-03T15:52Z
 updated: 2026-12-03T15:55Z
-prs:
+prs: https://github.com/vitalos-technologies/pitline/pull/35
 ---
 
 ## Goal
@@ -33,3 +33,4 @@ Carry out the 3 Dec owner decisions: record D30, prepare Stripe live, hold Azure
 - 2026-12-03 15:52Z: Stripe live: switch already built (D27); Actions variables/secrets API blocked from this session, so STRIPE_LIVE_MODE not set
 - 2026-12-03 15:52Z: Status blocked: Waiting on Temitope: Vercel 402 billing, live Stripe key, GCP billing, Azure idle check
 - 2026-12-03 15:55Z: pnpm verify: lint and typecheck pass; 25 tests in booking-flow-actions.test.ts fail on clean main too (pre-existing, not from this change)
+- 2026-12-03 15:55Z: Opened or updated https://github.com/vitalos-technologies/pitline/pull/35
