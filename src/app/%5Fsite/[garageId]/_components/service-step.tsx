@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { SegmentedControl, ServiceOption, StickyActionBar, SymptomChips } from "@/components/book";
 import type { LocationMode, OnlineService } from "@/lib/booking-engine/types";
@@ -93,9 +92,12 @@ export function ServiceStep({ services, showPrices = true, initial }: ServiceSte
 
         <p className="m-0 flex flex-wrap items-center gap-x-1 text-[14px] text-grey-600">
           Not sure what it needs?
-          <Link href="/contact" className={manageTextLink}>
+          {/* A full page load, not a client-side <Link>: the soft navigation swapped the garage's streamed <title>
+              out for a moment before /contact's arrived, which the booking spec's title guard caught on CI (3 Dec 2026).
+              A full load gets blocking metadata (A47), so the title is in the first HTML. */}
+          <a href="/contact" className={manageTextLink}>
             Ask the garage a question
-          </Link>
+          </a>
         </p>
 
         {service && modes.length > 1 ? (
