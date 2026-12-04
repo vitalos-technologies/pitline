@@ -99,7 +99,7 @@ jobs:
         run: supabase stop --no-backup || true
       - name: Start isolated local Supabase
         # Only the services the tests use; vector/logflare would mount the Docker socket, which rootless Docker doesn't expose.
-        run: supabase start -x studio,imgproxy,vector,logflare,edge-runtime,supavisor,realtime,postgres-meta
+        run: bash scripts/ci/supabase-start.sh
       - name: Rebuild local database from migrations
         run: supabase db reset --local --no-seed
       - name: Run PostgreSQL policy and integrity tests
@@ -172,7 +172,7 @@ jobs:
       - name: Clear a stack left behind by a cancelled job on this runner
         run: supabase stop --no-backup || true
       - name: Start isolated local Supabase
-        run: supabase start -x studio,imgproxy,vector,logflare,edge-runtime,supavisor,realtime,postgres-meta
+        run: bash scripts/ci/supabase-start.sh
       - name: Rebuild local database from migrations
         run: supabase db reset --local --no-seed
       - name: Export local-only API credentials
@@ -255,7 +255,7 @@ jobs:
       - name: Clear a stack left behind by a cancelled job on this runner
         run: supabase stop --no-backup || true
       - name: Start isolated local Supabase
-        run: supabase start -x studio,imgproxy,vector,logflare,edge-runtime,supavisor,realtime,postgres-meta
+        run: bash scripts/ci/supabase-start.sh
       - name: Rebuild local database from migrations
         run: supabase db reset --local --no-seed
       - name: Export local-only API credentials
