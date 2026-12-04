@@ -112,10 +112,11 @@ export function GarageHeader({ name, subtitle, logoUrl, phone, contactHref, back
       ) : actions ? (
         <div className="flex shrink-0 items-center gap-2">
           {contactHref ? (
-            <Link href={contactHref} aria-label={`Contact ${name}`} className={contactClass[tone]}>
+            // A full page load, not <Link>: the soft navigation left /contact without a <title> for a moment (A47, 4 Dec 2026).
+            <a href={contactHref} aria-label={`Contact ${name}`} className={contactClass[tone]}>
               <MessageSquare size={18} strokeWidth={2} aria-hidden="true" />
               Contact
-            </Link>
+            </a>
           ) : null}
           {callHref ? (
             <a href={callHref} aria-label={`Call ${name}`} className={callClass[tone]}>

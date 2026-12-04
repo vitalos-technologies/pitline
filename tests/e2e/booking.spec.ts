@@ -441,6 +441,9 @@ test.describe("5-step booking flow", () => {
   });
 
   test("offers the nearest free times when someone else takes the slot first", async ({ page, browser, guard }) => {
+    // Two customers book end to end (one waits about 12 s for the other) plus an axe scan: close to the 30 s
+    // default on the shared CI VM (timed out at the last step on 3 Dec 2026), so it gets the slow budget.
+    test.slow();
     await findCar(page);
     await chooseService(page);
     const { label: when, startsAt } = await pickTime(page, 3);
