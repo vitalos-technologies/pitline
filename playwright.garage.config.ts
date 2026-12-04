@@ -43,6 +43,10 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   retries: 0,
+  // Every garage journey runs on the real engine with several axe scans. On the shared self-hosted CI VM
+  // (4 Dec 2026: 2 s navigations, 1.5-2.5 s per axe scan) a full booking took over the 30 s default, so CI
+  // gets 60 s per test; projects that set their own timeout keep it. Locally the default stays (DECISIONS A440).
+  timeout: process.env.CI ? 60_000 : 30_000,
   reporter: process.env.CI ? [["line"], ["html", { open: "never" }]] : "line",
   use: {
     trace: "retain-on-failure",
