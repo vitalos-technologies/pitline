@@ -23,6 +23,8 @@
 # script moves to slot N+10, N+20, ... (max 99) and uses the first block whose
 # ports are all free. Runners numbered 1..9 never probe each other's blocks.
 # The check uses `ss -ltn` (SUPABASE_ISOLATE_SS overrides the command, for tests).
+# SUPABASE_ISOLATE_FIRST_SLOT starts the search at a later slot (scripts/ci/supabase-start.sh uses it to move on when
+# a port was taken between this check and `supabase start`). The first rewrite keeps the original as <config>.pristine.
 #
 # Only acts when CI=true. Locally nothing changes: project
 # sobautofix-local-tests on 54321 and the default app ports.
@@ -69,6 +71,11 @@ if existing="$(grep -Eo '^project_id[[:space:]]*=[[:space:]]*"autofix-ci-[0-9]+"
   already=1
 else
   already=0
+  if [[ -n "${SUPABASE_ISOLATE_FIRST_SLOT:-}" ]]; then slot=$((10#${SUPABASE_ISOLATE_FIRST_SLOT})); fi
+  if (( slot > 99 )); then
+    echo "supabase-isolate: no free port block left (first slot $slot is above 99)." >&2
+    exit 1
+  fi
   ss_cmd="${SUPABASE_ISOLATE_SS:-ss -ltnH}"
   if command -v "${ss_cmd%% *}" >/dev/null 2>&1; then
     busy="$(listening_ports)"
@@ -94,6 +101,7 @@ project_id="autofix-ci-${slot}"
 if (( already )); then
   echo "supabase-isolate: $config already isolated for $project_id."
 else
+  [[ -f "$config.pristine" ]] || cp "$config" "$config.pristine"
   tmp="$(mktemp)"
   awk -v shift="$shift_by" -v project="$project_id" '
     # Host ports per section; values are the Supabase CLI defaults, used when

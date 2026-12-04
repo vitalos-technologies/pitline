@@ -126,7 +126,7 @@ jobs:
         run: supabase stop --no-backup || true
         working-directory: .
       - name: Start isolated local Supabase
-        run: supabase start -x studio,imgproxy,vector,logflare,edge-runtime,supavisor,realtime,postgres-meta
+        run: bash scripts/ci/supabase-start.sh
         working-directory: .
       - name: Rebuild local database from migrations
         run: supabase db reset --local --no-seed
