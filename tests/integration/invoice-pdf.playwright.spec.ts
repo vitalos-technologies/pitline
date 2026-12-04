@@ -51,16 +51,20 @@ test.beforeAll(async () => {
 
 test("a garage owner signs in with password and TOTP and downloads the garage's PDF", async ({ context, page }) => {
   test.setTimeout(90_000);
+  // Sign-in and the TOTP check each wait on a local Supabase Auth round trip. On the shared CI VM (4 Dec 2026)
+  // both took over the default 5 s expect timeout with the button still "Signing in…"/"Verifying…" and no error,
+  // so the two redirects get their own budget, inside the test's 90 s.
+  const authRedirect = { timeout: 20_000 };
   await page.goto("/app/login");
   await page.getByLabel("Email").fill(ownerA.email);
   await page.getByLabel("Password").fill(localTestPassword);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page).toHaveURL(/\/app\/mfa(?:\?.*)?$/);
+  await expect(page).toHaveURL(/\/app\/mfa(?:\?.*)?$/, authRedirect);
 
   const window = await nextUnusedWindow(ownerA);
   await page.getByLabel("Verification code").fill(totp(ownerA.secret, window));
   await page.getByRole("button", { name: "Verify" }).click();
-  await expect(page).toHaveURL(/\/app(?:\/)?$/);
+  await expect(page).toHaveURL(/\/app(?:\/)?$/, authRedirect);
   await expect(page.getByText(users.garageA.name).first()).toBeVisible();
   await expect(page.getByText(users.garageB.name)).toHaveCount(0);
 
