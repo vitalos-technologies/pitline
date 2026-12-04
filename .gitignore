@@ -43,3 +43,4 @@ Thumbs.db
 
 # Claude Code agent worktrees
 .claude/worktrees/
+supabase/config.toml.pristine

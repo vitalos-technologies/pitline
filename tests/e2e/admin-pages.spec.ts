@@ -183,6 +183,9 @@ test("every page the shell links to answers and passes axe at 390 and 1440", asy
   const phone = await shellLinks(page);
   await page.setViewportSize({ width: 1440, height: 1000 });
   const found = [...new Set([...desktop, ...phone])];
+  // A goto plus axe at two widths per page: about 8-10 s each on the shared CI VM (4 Dec 2026), so the budget
+  // grows with the number of pages instead of a fixed 300 s that one slow day can exhaust (DECISIONS A440).
+  test.setTimeout(Math.max(300_000, 60_000 + found.length * 20_000));
   expect(found.filter((path) => SHELL_PAGES.includes(path)).sort(), "the shell links to every known page").toEqual([...SHELL_PAGES].sort());
 
   for (const path of found) {

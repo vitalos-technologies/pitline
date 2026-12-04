@@ -18,6 +18,14 @@
 #                          PLAYWRIGHT_SMOKE_PORT (host smoke)   3400 + N*10 + 3
 #                          PLAYWRIGHT_INVOICE_PORT (PDF tests)  3400 + N*10 + 4
 #
+# Busy ports: if any port of slot N's block is already listening on this machine
+# (another project's stack, a container left over from an older runner), the
+# script moves to slot N+10, N+20, ... (max 99) and uses the first block whose
+# ports are all free. Runners numbered 1..9 never probe each other's blocks.
+# The check uses `ss -ltn` (SUPABASE_ISOLATE_SS overrides the command, for tests).
+# SUPABASE_ISOLATE_FIRST_SLOT starts the search at a later slot (scripts/ci/supabase-start.sh uses it to move on when
+# a port was taken between this check and `supabase start`). The first rewrite keeps the original as <config>.pristine.
+#
 # Only acts when CI=true. Locally nothing changes: project
 # sobautofix-local-tests on 54321 and the default app ports.
 # Safe to run twice in one job (the shift is applied once).
@@ -45,12 +53,55 @@ if (( slot > 99 )); then
   exit 1
 fi
 
+# Host ports a slot uses: the Supabase defaults below shifted by slot*100, and the app ports.
+slot_ports() {
+  local n=$1 base
+  for base in 54320 54321 54322 54323 54324 54327 54329 8083; do echo $((base + n * 100)); done
+  for base in 1 2 3 4; do echo $((3400 + n * 10 + base)); done
+}
+
+listening_ports() {
+  # Local ports in LISTEN state, one per line ("0.0.0.0:54422", "[::]:54422", "*:54422" -> 54422).
+  $ss_cmd 2>/dev/null | awk '{ n = split($4, a, ":"); print a[n] }' | sort -un
+}
+
+if existing="$(grep -Eo '^project_id[[:space:]]*=[[:space:]]*"autofix-ci-[0-9]+"' "$config")"; then
+  # Already isolated earlier in this job: keep that slot.
+  slot=$((10#$(grep -Eo '[0-9]+"$' <<<"$existing" | tr -d '"')))
+  already=1
+else
+  already=0
+  if [[ -n "${SUPABASE_ISOLATE_FIRST_SLOT:-}" ]]; then slot=$((10#${SUPABASE_ISOLATE_FIRST_SLOT})); fi
+  if (( slot > 99 )); then
+    echo "supabase-isolate: no free port block left (first slot $slot is above 99)." >&2
+    exit 1
+  fi
+  ss_cmd="${SUPABASE_ISOLATE_SS:-ss -ltnH}"
+  if command -v "${ss_cmd%% *}" >/dev/null 2>&1; then
+    busy="$(listening_ports)"
+    wanted=$slot
+    while (( slot <= 99 )); do
+      clash="$(comm -12 <(slot_ports "$slot" | sort -u) <(printf '%s\n' "$busy" | sort -u) | tr '\n' ' ')"
+      [[ -z "${clash// }" ]] && break
+      echo "supabase-isolate: slot $slot ports already in use (${clash% }); trying slot $((slot + 10))."
+      slot=$((slot + 10))
+    done
+    if (( slot > 99 )); then
+      echo "supabase-isolate: no free port block for runner slot $wanted (tried $wanted, $((wanted + 10)), ... up to 99)." >&2
+      exit 1
+    fi
+  else
+    echo "supabase-isolate: ss not found; using slot $slot without checking for busy ports."
+  fi
+fi
+
 shift_by=$((slot * 100))
 project_id="autofix-ci-${slot}"
 
-if grep -Eq "^project_id[[:space:]]*=[[:space:]]*\"${project_id}\"" "$config"; then
+if (( already )); then
   echo "supabase-isolate: $config already isolated for $project_id."
 else
+  [[ -f "$config.pristine" ]] || cp "$config" "$config.pristine"
   tmp="$(mktemp)"
   awk -v shift="$shift_by" -v project="$project_id" '
     # Host ports per section; values are the Supabase CLI defaults, used when
