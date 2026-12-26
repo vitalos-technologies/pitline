@@ -44,7 +44,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: { persist-credentials: false }
 
-      # a runner without the GitHub CLI (the GCP box ts-v4) gets a pinned copy in the job's temp dir, no sudo
+      # a runner without the GitHub CLI gets a pinned copy in the job's temp dir, no sudo
       - name: GitHub CLI
         run: |
           command -v gh >/dev/null && exit 0

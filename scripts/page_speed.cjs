@@ -4,7 +4,9 @@
 // BASE: the site. COOKIES: {"name": "value"} set before the first load, for a notice every visitor answers once.
 // OUT: a file for the figures as JSON. Signed-in pages (Supabase) need SB_URL, SB_ANON, TEST_MEMBER_EMAIL and
 // TEST_MEMBER_PASSWORD; without them they are skipped.
-const { chromium } = require("playwright");
+// NODE_PATH first: the project's own Playwright can be an older one whose browser is not on this machine
+const from = (process.env.NODE_PATH || "").split(require("node:path").delimiter).filter(Boolean);
+const { chromium } = require(require.resolve("playwright", { paths: [...from, __dirname] }));
 const { writeFileSync } = require("node:fs");
 
 const BASE = process.env.BASE;
