@@ -12,17 +12,21 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-# Jobs run on autofix's self-hosted runners on the AWS build VM (infrastructure/RUNNER.md). To go back to
-# GitHub-hosted runners, set the repository variable RUNS_ON to "ubuntu-24.04" (JSON, with the quotes).
+# Jobs run on GitHub's own machines, which are free for a public repository and start clean for every job. The
+# deploy workflows stay on our runner (infrastructure/RUNNER.md). To bring the tests back to it, set the repository
+# variable RUNS_ON to ["self-hosted","autofix"].
 #
-# Several runners share one machine and one user. Every job that starts Supabase or serves the app runs
+# On our runner, several runners share one machine and one user. Every job that starts Supabase or serves the app runs
 # scripts/ci/supabase-isolate.sh first: it gives the job its own Supabase project (autofix-ci-<N>, ports
 # shifted by N*100) and its own app ports (3400 + N*10 + 1..4), N being the runner's number. Each runner
 # runs one job at a time, so stacks and ports never collide and no shared concurrency group is needed.
 
+permissions:
+  contents: read
+
 jobs:
   verify:
-    runs-on: ${{ fromJSON(vars.RUNS_ON || '["self-hosted","autofix"]') }}
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-24.04"') }}
     # Never run code from forks on the self-hosted VM.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     steps:
@@ -44,7 +48,7 @@ jobs:
 
   # The voice service (services/voice) is its own package: typecheck, tests and build.
   voice-service:
-    runs-on: ${{ fromJSON(vars.RUNS_ON || '["self-hosted","autofix"]') }}
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-24.04"') }}
     # Never run code from forks on the self-hosted VM.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     timeout-minutes: 10
@@ -69,7 +73,7 @@ jobs:
   # pgTAP, the PostgREST suites (incl. the Gate 1 tenancy suite), the demo seed, the host-routing
   # smoke and the invoice PDF access tests.
   database-tests:
-    runs-on: ${{ fromJSON(vars.RUNS_ON || '["self-hosted","autofix"]') }}
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-24.04"') }}
     # Never run code from forks on the self-hosted VM.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     needs: verify
@@ -145,7 +149,7 @@ jobs:
   # Booking pages live on garage hosts (http://hartley-road.localhost:<port>/), which resolve through the
   # database, so browser tests run against a seeded Supabase too.
   browser-tests:
-    runs-on: ${{ fromJSON(vars.RUNS_ON || '["self-hosted","autofix"]') }}
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-24.04"') }}
     # Never run code from forks on the self-hosted VM.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     needs: verify
@@ -228,7 +232,7 @@ jobs:
         run: scripts/ci/supabase-stop.sh
 
   lighthouse:
-    runs-on: ${{ fromJSON(vars.RUNS_ON || '["self-hosted","autofix"]') }}
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-24.04"') }}
     # Never run code from forks on the self-hosted VM.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     needs: verify

@@ -1,5 +1,10 @@
 # Self-hosted GitHub Actions runners (Azure primary, AWS fallback)
 
+> **Since 26 Dec 2026 the tests run on GitHub's own machines again** (`ci.yml` and `superadmin.yml`, `ubuntu-24.04`): the
+> repository is public, so they cost nothing, each job starts on a clean machine, and nothing waits for the build VM.
+> The deploy workflows (`voice-deploy`, `superadmin-deploy`, `vercel-env`, `pulse-migrate`, `launch-ops`) still use the
+> runner below. To bring the tests back to it, set the repository variable `RUNS_ON` to `["self-hosted","autofix"]`.
+
 **Why:** GitHub-hosted runners for `vitalos-technologies` are blocked by org billing: every hosted job failed in about two
 seconds with "The job was not started because recent account payments have failed or your spending limit needs to be
 increased". Pitline CI runs on self-hosted runners instead. Self-hosted minutes are free. Billing itself is handled
@@ -91,11 +96,12 @@ gh api repos/vitalos-technologies/pitline/actions/runners --jq '.runners[] | {na
   `/srv/workforce/secrets` or workforce's runner folders.
 - Jobs see Actions secrets as usual. Temporary files go to `$RUNNER_TEMP`.
 
-## Switch back to GitHub-hosted runners
+## Move the tests between GitHub's machines and ours
 
-Set the repository variable `RUNS_ON` to `"ubuntu-24.04"` (with the quotes: it's read as JSON) under Settings → Secrets
-and variables → Actions → Variables. Hosted jobs need `--with-deps` for Playwright again and Actions minutes or a spending
-limit above $0. Delete the variable to return to the VM.
+The tests use GitHub's machines unless the repository variable `RUNS_ON` says otherwise (Settings → Secrets and variables →
+Actions → Variables; it's read as JSON). `["self-hosted","autofix"]` brings them to the VM; delete the variable to return.
+Two things to weigh first: if the repository is ever private again, GitHub's machines use paid minutes; while it is public,
+tests on our own machine run beside the keys of whatever else lives there.
 
 ## Capacity
 
