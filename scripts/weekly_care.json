@@ -1,0 +1,165 @@
+{
+ "about": "The weekly report (scripts/weekly_care.py). `project` is all it knows about this repository; an empty list switches a check off. `looked_at` is what the scans have shown and a person has looked at: `tool:rule:path` and how many; more than that number, or anything not here, is new. When one is fixed, take its line out.",
+ "project": {
+  "workflow": "ci.yml",
+  "not_tests": [],
+  "kinds": [["full", ["verify", "voice-service", "database-tests", "browser-tests", "lighthouse"]]],
+  "quick": {"kind": "full", "minutes": 35},
+  "code": ["src", "scripts", "workers", "services/voice/src", "superadmin"],
+  "python": ["superadmin", "scripts", ".github"],
+  "unused": {"look_in": ["superadmin/apps", "superadmin/config"], "callers": ["superadmin/manage.py", "superadmin/tests", "superadmin/gunicorn.conf.py", "superadmin/e2e"]},
+  "commands": {
+   "security": [
+    ["Node packages the site runs on", "npx --yes pnpm@10.12.1 audit --prod --audit-level high"],
+    ["Node packages the voice service runs on", "cd services/voice && npx --yes pnpm@10.12.1 audit --prod --audit-level high"],
+    ["Python packages the super admin runs on", "uvx -q pip-audit@2.9.0 --strict --disable-pip --no-deps -r superadmin/requirements.txt"]
+   ],
+   "dead-code": [["Unused files and packages", "npx --yes pnpm@10.12.1 install --frozen-lockfile --ignore-scripts >/dev/null && INTEGRATION_SUPABASE_URL=http://127.0.0.1:54321 INTEGRATION_SUPABASE_PUBLISHABLE_KEY=none INTEGRATION_SUPABASE_SECRET_KEY=none npx --yes knip@5 --no-progress --include files,dependencies"]]
+  },
+  "site": "https://pitline.co.uk",
+  "cookies": {},
+  "main_content_seconds": 2.0,
+  "pages": [["Home", "/", 0], ["Contact", "/contact", 0], ["Sign up", "/signup", 0]],
+  "runbook": ".claude/skills/weekly-care/SKILL.md"
+ },
+ "rules_not_used": {},
+ "looked_at": [
+  {
+   "on": "26 Dec 2026",
+   "why": "The checkout leaves the job's own short-lived GitHub token in the working copy until the job ends. No job uploads its working copy: the uploads are reports and screenshots, and the images are built from the service's own folder.",
+   "found": {
+    "zizmor:artipacked:ci.yml": 5,
+    "zizmor:artipacked:launch-ops.yml": 1,
+    "zizmor:artipacked:pulse-migrate.yml": 1,
+    "zizmor:artipacked:superadmin-deploy.yml": 1,
+    "zizmor:artipacked:superadmin.yml": 2,
+    "zizmor:artipacked:vercel-env.yml": 1,
+    "zizmor:artipacked:voice-deploy.yml": 1
+   }
+  },
+  {
+   "on": "26 Dec 2026",
+   "why": "The name of the person who started the deploy, pasted into a shell line. A GitHub name can only hold letters, digits and hyphens, and only someone with write access can start it.",
+   "found": {
+    "zizmor:template-injection:superadmin-deploy.yml": 1,
+    "zizmor:template-injection:voice-deploy.yml": 1
+   }
+  },
+  {
+   "on": "26 Dec 2026",
+   "why": "Tests that a script tag somebody typed is escaped: they have to contain one.",
+   "found": {
+    "semgrep:unknown-value-with-script-tag:src/__tests__/email-templates.test.ts": 1,
+    "semgrep:unknown-value-with-script-tag:src/__tests__/platform-enquiries.test.ts": 1
+   }
+  },
+  {
+   "on": "26 Dec 2026",
+   "why": "The length of the tag is checked in the line above (16 bytes, or the value is refused).",
+   "found": {
+    "semgrep:gcm-no-tag-length:src/lib/accounting/crypto.ts": 1,
+    "semgrep:gcm-no-tag-length:src/lib/booking-engine/state.ts": 1
+   }
+  },
+  {
+   "on": "26 Dec 2026",
+   "why": "The password is validated before it gets here: in the command itself, and in the service that is the manager's only caller with one.",
+   "found": {
+    "semgrep:unvalidated-password:superadmin/apps/accounts/management/commands/create_superadmin.py": 1,
+    "semgrep:unvalidated-password:superadmin/apps/accounts/models.py": 1
+   }
+  },
+  {
+   "on": "26 Dec 2026",
+   "why": "Markup made here, from fixed shapes and from a QR code's squares; nothing a person typed is in it as text.",
+   "found": {
+    "semgrep:avoid-mark-safe:superadmin/apps/accounts/otp.py": 1,
+    "semgrep:avoid-mark-safe:superadmin/apps/core/templatetags/ui.py": 1
+   }
+  },
+  {
+   "on": "26 Dec 2026",
+   "why": "Fixed address (Supabase's API), or the one the person running the smoke test gives it.",
+   "found": {
+    "semgrep:dynamic-urllib-use-detected:superadmin/deploy/supabase_setup.py": 1,
+    "semgrep:dynamic-urllib-use-detected:superadmin/e2e/smoke.py": 1
+   }
+  },
+  {
+   "on": "26 Dec 2026",
+   "why": "The address is made by the app itself (Django's reverse() and the page's own encoded query string), or starts with tel:, and Django escapes it.",
+   "found": {
+    "semgrep:var-in-href:superadmin/templates/autofix/_attention_list.html": 1,
+    "semgrep:unquoted-attribute-var:superadmin/templates/autofix/enquiry_detail.html": 1,
+    "semgrep:var-in-href:superadmin/templates/autofix/garages.html": 1,
+    "semgrep:var-in-href:superadmin/templates/base.html": 1,
+    "semgrep:var-in-href:superadmin/templates/partials/data_table.html": 4,
+    "semgrep:var-in-href:superadmin/templates/partials/form_modal.html": 1,
+    "semgrep:var-in-href:superadmin/templates/partials/palette_results.html": 1,
+    "semgrep:var-in-href:superadmin/templates/partials/search_results.html": 1,
+    "semgrep:var-in-href:superadmin/templates/partials/sidebar.html": 2
+   }
+  },
+  {
+   "on": "26 Dec 2026",
+   "why": "Called by Django and its add-ons, not by our code: found by a decorator, by a name in the settings or the URLs, or by a method name the framework looks for.",
+   "found": {
+    "vulture:ApiTokenAdmin:superadmin/apps/accounts/admin.py": 1,
+    "vulture:AccountsConfig:superadmin/apps/accounts/apps.py": 1,
+    "vulture:clean_email:superadmin/apps/accounts/forms.py": 1,
+    "vulture:clean_password:superadmin/apps/accounts/forms.py": 1,
+    "vulture:add_arguments:superadmin/apps/accounts/management/commands/create_owner.py": 1,
+    "vulture:add_arguments:superadmin/apps/accounts/management/commands/create_superadmin.py": 1,
+    "vulture:add_arguments:superadmin/apps/accounts/management/commands/issue_setup_link.py": 1,
+    "vulture:OTPEnforcementMiddleware:superadmin/apps/accounts/middleware.py": 1,
+    "vulture:get_by_natural_key:superadmin/apps/accounts/models.py": 1,
+    "vulture:get_short_name:superadmin/apps/accounts/models.py": 1,
+    "vulture:ApiConfig:superadmin/apps/api/apps.py": 1,
+    "vulture:ApiTokenAuthentication:superadmin/apps/api/authentication.py": 1,
+    "vulture:authenticate_header:superadmin/apps/api/authentication.py": 1,
+    "vulture:ApiTokenScheme:superadmin/apps/api/authentication.py": 1,
+    "vulture:get_security_definition:superadmin/apps/api/authentication.py": 1,
+    "vulture:HasAnyRole:superadmin/apps/api/permissions.py": 1,
+    "vulture:has_permission:superadmin/apps/api/permissions.py": 1,
+    "vulture:get_last_error:superadmin/apps/api/serializers.py": 1,
+    "vulture:AuditEventAdmin:superadmin/apps/audit/admin.py": 1,
+    "vulture:has_add_permission:superadmin/apps/audit/admin.py": 1,
+    "vulture:has_change_permission:superadmin/apps/audit/admin.py": 1,
+    "vulture:has_delete_permission:superadmin/apps/audit/admin.py": 1,
+    "vulture:AuditConfig:superadmin/apps/audit/apps.py": 1,
+    "vulture:ready:superadmin/apps/audit/apps.py": 1,
+    "vulture:on_sign_in:superadmin/apps/audit/signals.py": 1,
+    "vulture:on_sign_out:superadmin/apps/audit/signals.py": 1,
+    "vulture:on_sign_in_failed:superadmin/apps/audit/signals.py": 1,
+    "vulture:AutofixConfig:superadmin/apps/autofix/apps.py": 1,
+    "vulture:ready:superadmin/apps/autofix/apps.py": 1,
+    "vulture:SuperuserAdminSite:superadmin/apps/core/admin_site.py": 1,
+    "vulture:has_permission:superadmin/apps/core/admin_site.py": 1,
+    "vulture:CoreConfig:superadmin/apps/core/apps.py": 1,
+    "vulture:SuperAdminSiteConfig:superadmin/apps/core/apps.py": 1,
+    "vulture:app_context:superadmin/apps/core/context_processors.py": 1,
+    "vulture:HealthCheckMiddleware:superadmin/apps/core/middleware.py": 1,
+    "vulture:RequestIDMiddleware:superadmin/apps/core/middleware.py": 1,
+    "vulture:SecurityHeadersMiddleware:superadmin/apps/core/middleware.py": 1,
+    "vulture:permission_denied:superadmin/apps/core/views.py": 1,
+    "vulture:page_not_found:superadmin/apps/core/views.py": 1,
+    "vulture:server_error:superadmin/apps/core/views.py": 1,
+    "vulture:NotificationAdmin:superadmin/apps/notifications/admin.py": 1,
+    "vulture:NotificationsConfig:superadmin/apps/notifications/apps.py": 1
+   }
+  },
+  {
+   "on": "26 Dec 2026",
+   "why": "Used in the templates, which the tool does not read.",
+   "found": {
+    "vulture:get_full_name:superadmin/apps/accounts/models.py": 1,
+    "vulture:is_usable:superadmin/apps/accounts/models.py": 1,
+    "vulture:sparkline:superadmin/apps/core/templatetags/ui.py": 1,
+    "vulture:split_pairs:superadmin/apps/core/templatetags/ui.py": 1,
+    "vulture:pct_step:superadmin/apps/core/templatetags/ui.py": 1,
+    "vulture:plan_name:superadmin/apps/core/templatetags/ui.py": 1,
+    "vulture:is_read:superadmin/apps/notifications/models.py": 1
+   }
+  }
+ ]
+}

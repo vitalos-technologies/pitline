@@ -1,0 +1,12 @@
+{
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "entry": [
+    "scripts/*.mjs",
+    "scripts/page_speed.cjs",
+    "lighthouserc*.cjs",
+    ".claude/skills/verify/look.cjs"
+  ],
+  "vitest": { "config": ["vitest.config.ts", "vitest.integration.config.ts"] },
+  "ignore": ["design/**", "superadmin/**", "services/voice/**"],
+  "ignoreDependencies": ["supabase"]
+}
