@@ -6,7 +6,7 @@
 # serves the app runs this first, so jobs on different runners never share a
 # Supabase stack (containers, volumes, network) or a port:
 #
-#   N                      trailing number of $RUNNER_NAME (0 when there is none)
+#   N                      trailing number of $RUNNER_NAME (0 when there is none, and on GitHub's own machines)
 #   supabase/config.toml   project_id = "autofix-ci-N"; every host port Supabase
 #                          binds (api, db, shadow, pooler, studio, local_smtp,
 #                          analytics, edge-runtime inspector) shifted by N*100.
@@ -35,6 +35,8 @@ if [[ ! -f "$config" ]]; then
 fi
 
 runner="${RUNNER_NAME:-}"
+# GitHub's own machines run one job each and have long numbers in their name: nothing to keep apart there.
+if [[ "${RUNNER_ENVIRONMENT:-}" == "github-hosted" ]]; then runner=""; fi
 if [[ "$runner" =~ ([0-9]+)$ ]]; then
   slot=$((10#${BASH_REMATCH[1]}))
 else
