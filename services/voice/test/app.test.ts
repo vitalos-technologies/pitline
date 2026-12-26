@@ -59,9 +59,18 @@ describe("voice service HTTP and WebSocket", () => {
     const result = await connect(port, relayQuery());
     if (!("ws" in result)) throw new Error(`refused ${result.status}`);
     const received: unknown[] = [];
-    result.ws.on("message", (data) => received.push(JSON.parse(String(data))));
+    // Wait for the greeting itself (bounded), not a fixed delay: on a slow CI runner 50 ms was not enough.
+    const greeted = new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, 5000);
+      result.ws.on("message", (data) => {
+        received.push(JSON.parse(String(data)));
+        clearTimeout(timer);
+        resolve();
+      });
+    });
     result.ws.send(JSON.stringify({ type: "setup", callSid: CALL, from: "+447700900123" }));
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await greeted;
+    if (!received.length) result.ws.terminate();
     expect(received[0]).toMatchObject({ type: "text", last: true });
     expect(app!.activeCalls()).toBe(1);
     expect(await connect(port, relayQuery())).toEqual({ status: 409 });
