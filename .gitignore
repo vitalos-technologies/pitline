@@ -43,3 +43,8 @@ Thumbs.db
 
 # Claude Code agent worktrees
 .claude/worktrees/
+
+# the weekly care report's working files
+/care/
+/.cache/
+__pycache__/

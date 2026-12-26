@@ -18,5 +18,7 @@ export default defineConfig([
     "superadmin/**",
     // The voice service (services/voice) is its own package with its own checks (pnpm verify there).
     "services/**",
+    // The Vitalos care kit's script: the same file in every project, plain CommonJS.
+    "scripts/page_speed.cjs",
   ]),
 ]);

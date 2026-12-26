@@ -35,7 +35,7 @@ defaults:
 jobs:
   checks:
     name: Lint, tests, deploy checks, pip-audit and bandit
-    runs-on: ${{ fromJSON(vars.RUNS_ON || '["self-hosted","autofix"]') }}
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-24.04"') }}
     # Never run code from forks on the self-hosted VM.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     timeout-minutes: 20
@@ -58,7 +58,7 @@ jobs:
           DJANGO_SETTINGS_MODULE: config.settings.test
       - name: Start PostgreSQL 17 for this runner
         run: |
-          [[ "${RUNNER_NAME:-}" =~ ([0-9]+)$ ]] && slot=$((10#${BASH_REMATCH[1]})) || slot=0
+          [[ "${RUNNER_ENVIRONMENT:-}" != github-hosted && "${RUNNER_NAME:-}" =~ ([0-9]+)$ ]] && slot=$((10#${BASH_REMATCH[1]})) || slot=0
           port=$((55400 + slot))
           name="superadmin-pg-${slot}"
           docker rm -f "$name" >/dev/null 2>&1 || true
@@ -93,7 +93,7 @@ jobs:
 
   integration:
     name: Supabase role, container and browser smoke test
-    runs-on: ${{ fromJSON(vars.RUNS_ON || '["self-hosted","autofix"]') }}
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-24.04"') }}
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     needs: checks
     timeout-minutes: 35
@@ -162,7 +162,7 @@ jobs:
           docker buildx build --load -t "autofix-superadmin:ci-${{ github.run_id }}" .
       - name: Run the release job twice and start the production image
         run: |
-          [[ "${RUNNER_NAME:-}" =~ ([0-9]+)$ ]] && slot=$((10#${BASH_REMATCH[1]})) || slot=0
+          [[ "${RUNNER_ENVIRONMENT:-}" != github-hosted && "${RUNNER_NAME:-}" =~ ([0-9]+)$ ]] && slot=$((10#${BASH_REMATCH[1]})) || slot=0
           app_port=$((3400 + slot * 10 + 5))
           image="autofix-superadmin:ci-${{ github.run_id }}"
           net="supabase_network_${SUPABASE_PROJECT_ID}"
