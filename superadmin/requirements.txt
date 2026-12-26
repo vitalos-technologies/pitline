@@ -11,7 +11,7 @@ attrs==26.1.0
     #   referencing
 certifi==2026.10.19
     # via sentry-sdk
-django==5.2.18
+django==5.2.20
     # via
     #   -r requirements.in
     #   django-axes
@@ -72,7 +72,7 @@ rpds-py==2026.9.1
     #   referencing
 sentry-sdk==2.71.0
     # via -r requirements.in
-sqlparse==0.6.0
+sqlparse==0.6.1
     # via django
 typing-extensions==4.16.0
     # via
