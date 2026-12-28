@@ -7,7 +7,7 @@ name: weekly-care
 # A pull request that changes it tries it out: the report goes to the run's summary, not to the issue.
 on:
   schedule:
-    - cron: "53 5 * * 1"  # Monday, early; its own minute, so the projects do not all start at once
+    - cron: "53 22 * * 0"  # Sunday night, for Monday morning: GitHub starts these up to seven hours late
   workflow_dispatch:
     inputs:
       days: { description: "Days of test runs to read", default: "7" }
@@ -58,7 +58,18 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: { node-version: 22 }
       - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
-        with: { enable-cache: false }
+        with:
+          enable-cache: false
+          # its own, not the user's: on a shared machine that one is locked by other projects' long runs
+          cache-local-path: ${{ github.workspace }}/../.uv-cache
+
+      # a public repository's issues and logs are public too: there the security part gives counts, never a finding
+      - name: Who can read the report
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          private=$(gh api "repos/$GITHUB_REPOSITORY" --jq .private || true)
+          if [ "$private" = true ]; then echo "SECURITY_REPORT=full" >> "$GITHUB_ENV"; else echo "SECURITY_REPORT=counts" >> "$GITHUB_ENV"; fi
 
       # each topic writes care/<topic>.json; one that breaks shows as a red line in the report and stops no other
       - name: Flaky tests and test times
@@ -71,19 +82,7 @@ jobs:
         continue-on-error: true
         run: |
           corepack enable --install-directory "$RUNNER_TEMP" pnpm 2>/dev/null || npm install --prefix "$RUNNER_TEMP/pnpm" -g pnpm@9.15.9 >/dev/null
-          # This repository is public, and so are its issues and logs: they get the counts, never the findings.
-          PATH="$RUNNER_TEMP:$RUNNER_TEMP/pnpm/bin:$PATH" python3 scripts/weekly_care.py security > /dev/null 2> "$RUNNER_TEMP/why" ||
-            { # the kind of failure, never what a scanner had printed
-              grep -oE '^.{0,80} exited [0-9]+|^[A-Za-z_.]+(Error|Exception)' "$RUNNER_TEMP/why" | tail -2
-              echo "::error::the security check did not finish: run it on your own machine to see why"; exit 1; }
-          python3 - <<'EOF'
-          import json, pathlib
-          f = pathlib.Path("care/security.json")
-          d = json.loads(f.read_text())
-          d["lines"] = ["This repository is public, so what was found is not listed here. See it on your own machine: `python3 scripts/weekly_care.py security`."]
-          f.write_text(json.dumps(d))
-          print("security:", d["headline"])
-          EOF
+          PATH="$RUNNER_TEMP:$RUNNER_TEMP/pnpm/bin:$PATH" python3 scripts/weekly_care.py security
 
       - name: Unused code in the engine and the scripts
         continue-on-error: true
@@ -92,6 +91,8 @@ jobs:
       - name: Page speed on the live site
         continue-on-error: true
         run: |
+          # no page named: say so without fetching a browser
+          python3 -c 'import json; raise SystemExit(not json.load(open("scripts/weekly_care.json"))["project"]["pages"])' || exec python3 scripts/weekly_care.py speed
           # Playwright outside the repository, with the browser the e2e tests use
           v=1.64.0
           npm install --prefix "$RUNNER_TEMP/pw" "playwright@$v" >/dev/null && "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install chromium >/dev/null

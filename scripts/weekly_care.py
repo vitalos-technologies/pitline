@@ -38,12 +38,14 @@ NOT_TESTS = set(PROJECT["not_tests"])  # jobs that only report, wait or decide
 KINDS = [(name, set(jobs)) for name, jobs in PROJECT["kinds"]]
 SEMGREP, ZIZMOR = "semgrep@1.140.0", "zizmor@1.16.0"
 SEMGREP_RULES = ("p/security-audit", "p/python", "p/typescript", "p/react", "p/secrets", "p/owasp-top-ten")
+# what a framework calls through its decorator: commands, tests, and a router's pages
+CALLED_BY_NAME = "@app.*,@*.command*,@*_app.*,@pytest.*,@*.get,@*.post,@*.put,@*.patch,@*.delete,@*.route"
 RUFF_RULES = "S113,S202,S307,S314,S324,S501,S506,S602,S604,S605,S701,S704"
 
 
 def run(*cmd: str, cwd: Path = ROOT, ok: tuple[int, ...] = (0,)) -> str:
     p = subprocess.run(cmd, cwd=cwd, check=False, capture_output=True, text=True, errors="replace")
-    if p.returncode not in ok:
+    if p.returncode not in ok or (p.returncode and not p.stdout.strip()):  # "found something", and then nothing said, is a failure
         raise SystemExit(f"{' '.join(cmd[:4])}… exited {p.returncode}: {(p.stderr or p.stdout)[-600:]}")
     return p.stdout
 
@@ -209,7 +211,7 @@ def commands(topic: str) -> tuple[list[str], list[str]]:
     """The project's own commands for a topic: what each said, and the names of those that failed."""
     lines, failed = [], []
     for name, command in PROJECT["commands"].get(topic, []):
-        p = subprocess.run(["bash", "-c", command], cwd=ROOT, check=False, capture_output=True, text=True, errors="replace")
+        p = subprocess.run(["bash", "-o", "pipefail", "-c", command], cwd=ROOT, check=False, capture_output=True, text=True, errors="replace")
         failed += [name] if p.returncode else []
         said = [x for x in (p.stdout + p.stderr).splitlines() if x.strip()]
         said = [x for x in said if re.search(r"^== |GHSA|CVE|PYSEC|FAIL|vulnerab|Severity", x)] or said[-15:]
@@ -218,6 +220,19 @@ def commands(topic: str) -> tuple[list[str], list[str]]:
 
 
 def security(_days: int) -> None:
+    """A public repository's issues and logs are public too, so its workflow asks for counts only (SECURITY_REPORT). What
+    was found, and what a scanner said when it broke, are for whoever runs this on their own machine."""
+    if os.environ.get("SECURITY_REPORT") != "counts":
+        return write("security", *scanned())
+    try:
+        headline, attention, _, data = scanned()
+    except (Exception, SystemExit) as e:  # noqa: BLE001
+        raise SystemExit(f"the security check did not finish ({type(e).__name__}): run it on your own machine to see why") from None
+    here = "This repository is public, so what was found is not listed here. See it on your own machine: `python3 scripts/weekly_care.py security`."
+    write("security", headline, attention, [here], data)
+
+
+def scanned() -> tuple[str, bool, list[str], dict]:
     lines, data = [], {}
     for name, tool, on in (("the workflows (zizmor)", zizmor, True), ("the code (Semgrep)", semgrep, PROJECT["code"]),
                            ("the Python (ruff's security rules)", ruff, PROJECT["python"])):
@@ -228,14 +243,14 @@ def security(_days: int) -> None:
         lines += [f"**{name[0].upper()}{name[1:]}:** {len(fresh)} new, {total - len(fresh)} already looked at", *fresh[:40], ""]
     said, failed = commands("security")
     new = sum(v["new"] for v in data.values())
-    write("security", f"{new or 'no'} new findings; " + (f"needs a look: {', '.join(failed)}" if failed else "packages fine"), bool(new or failed), lines + said,
-          data | {"failed": failed})
+    return (f"{new or 'no'} new findings; " + (f"needs a look: {', '.join(failed)}" if failed else "packages fine"), bool(new or failed), lines + said,
+            data | {"failed": failed})
 
 
 def dead_code(_days: int) -> None:
     """Python nothing calls, in the folders named in `unused`, and what the project's own commands say."""
     look, callers = PROJECT["unused"]["look_in"], PROJECT["unused"]["callers"]
-    raw = run("uvx", "-q", "vulture@2.14", "--min-confidence", "60", "--ignore-decorators", "@app.*,@*.command*,@*_app.*,@pytest.*", *look, *callers,
+    raw = run("uvx", "-q", "vulture@2.14", "--min-confidence", "60", "--ignore-decorators", CALLED_BY_NAME, *look, *callers,
               ok=(0, 1, 3)) if look else ""
     found = []
     for line in raw.splitlines():

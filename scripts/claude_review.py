@@ -12,7 +12,9 @@ small PRs inside them, drafts until the release merged them, were never reviewed
   the conflicts it resolved, and the component PRs whose merged head nobody reviewed;
 - it is cut into chunk files a single Read shows in full, at most PART_LINES lines to a reader (`split`);
 - afterwards the reader's own record says which lines it was shown (`shown`); an unread line, or no summary, fails the
-  review. Nothing is left out silently: the comment lists what was, and why.
+  review. Nothing is left out silently: the comment lists what was, and why;
+- a P1 is fixed or answered before the merge (26 Dec 2026: a project that merges by itself on green let one through): the
+  check stays red while the thread of one is open, here or on a pull request merged into this one (`open_p1s`).
 
 The commands, in the workflow's order: `heads`, `plan`, `part K`, `check K FILE`, `comment`. None of them holds a token:
 the workflow's own `gh` steps fetch and post."""
@@ -24,6 +26,7 @@ import os
 import re
 import subprocess
 import sys
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from functools import lru_cache
 from pathlib import Path
@@ -35,6 +38,7 @@ LONG_LINE = 1_000  # Read cuts a line at 2,000 characters, so a longer one is wr
 OUT = Path("claude-review")
 MARK, READ = "<!-- claude-review-summary -->", "claude-review-read:"
 KEEP_READS = 60  # commits remembered as read in the PR's comment
+P1 = re.compile(r"badge/P1-|^\W*P1\b")  # in a finding's first line: the badge the reader puts there, or the bare letters
 
 
 def git(*args: str) -> str:
@@ -242,8 +246,22 @@ def verdict(plan: dict, results: dict[int, dict | None]) -> tuple[bool, list[str
     return not wrong, wrong
 
 
-def comment(plan: dict, results: dict[int, dict | None], before: str, now: str) -> tuple[bool, str]:
-    """The PR's one summary comment (this read, the earlier ones folded, the commits read as a marker)."""
+def open_p1s(threads: list[dict], pr: str) -> list[str]:
+    """The P1 findings whose thread nobody resolved, each as a link and its title. `threads`: this PR's open ones and those of
+    the PRs merged into it, with their first comment. A stranger's comment on a public repository does not count."""
+    out = []
+    for t in threads:
+        first = (t.get("body") or "").strip().split("\n")[0]
+        if P1.search(first) and (t.get("by") == "Bot" or t.get("role") in ("OWNER", "MEMBER", "COLLABORATOR")):
+            title = re.sub(r"^P1\b\W*", "", re.sub(r"!\[.*?\]\(.*?\)|<[^>]*>|\*+", "", first).strip())
+            where = f"{t.get('path')}:{t['line']}" if t.get("line") else t.get("path")
+            out.append(f"[{where}]({t.get('url')}) {title[:160].replace('<', '&lt;')}" + (f" (on #{t.get('pr')})" if str(t.get("pr")) != pr else ""))
+    return out
+
+
+def comment(plan: dict, results: dict[int, dict | None], before: str, now: str, still_open: Sequence[str] | None = ()) -> tuple[bool, str]:
+    """The PR's one summary comment (this read, the earlier ones folded, the commits read as a marker). `still_open`: the
+    open P1s, None when GitHub did not say."""
     ok, wrong = verdict(plan, results)
     # the reader's words are shaped by the change it read: they must not be able to write this comment's own markers
     texts = [r["summary"].strip()[: 45_000 // len(results)].replace("<!--", "&lt;!--") for _, r in sorted(results.items()) if r and r["summary"].strip()]
@@ -252,8 +270,11 @@ def comment(plan: dict, results: dict[int, dict | None], before: str, now: str) 
     lines = sum((r or {}).get("read", 0) for r in results.values())
     what = f"{lines:,} changed lines read" if plan["parts"] else "nothing read" if wrong else "nothing new to read"
     title = f"Claude review: {found}" if ok else "Claude review: NOT COMPLETE"
-    out = [MARK, f"**{title}** · {what} · {plan['head'][:9]}", ""]
+    left = " · open P1: not known" if still_open is None else f" · {len(still_open)} P1 still open" if still_open else ""
+    out = [MARK, f"**{title}**{left} · {what} · {plan['head'][:9]}", ""]
     out += [f"- **Not read:** {w}" for w in wrong]
+    out += ["- **Not known:** whether a P1 is still open, because GitHub did not answer. Run the failed job again."] if still_open is None else []
+    out += [f"- **P1 still open:** {x}" for x in still_open or ()]
     out += [t for t in texts if any(findings(t).values())]
     if plan["units"]:
         out += ["", f"<details><summary>What was read ({len(plan['units'])})</summary>", "", *(f"- {u}" for u in plan["units"][:80]), "", "</details>"]
@@ -310,7 +331,7 @@ def main(argv: list[str], env: dict[str, str]) -> int:
         for u, d in units:
             print(f"{d.count(chr(10)):>7,} lines  {u}")
         print(f"{sum(len(c) for p in parts for c in p):,} lines to read in {len(parts)} part(s); left out: {len(left_out)} files; too much: {len(too_much)} files")
-        output(plan=plan, parts=list(range(1, len(parts) + 1)))
+        output(plan=plan, parts=list(range(1, len(parts) + 1)), prs=" ".join(sorted({n for _, n, *_ in named if n.isdigit()}, key=int)))
         return 0
     # no plan: the job before this one failed, and the comment says so
     plan = json.loads(env.get("PLAN") or "null") or {"head": env["HEAD_SHA"], "parts": 0, "units": [], "left_out": [], "too_much": [], "heads": [], "failed": True}
@@ -341,10 +362,14 @@ def main(argv: list[str], env: dict[str, str]) -> int:
     if cmd == "comment":
         given = json.loads(env.get("RESULTS") or "{}") or {}
         results = {k: json.loads(given[f"p{k}"]) if given.get(f"p{k}") else None for k in range(1, plan["parts"] + 1)}
-        ok, text = comment(plan, results, Path(env["BEFORE"]).read_text(), datetime.now(UTC).strftime("%-d %b %Y %H:%M UTC"))
+        still_open: list[str] | None = []
+        if env.get("THREADS"):  # no such file: the step that asks GitHub did not finish. A branch with an older workflow does not ask
+            asked = Path(env["THREADS"])
+            still_open = open_p1s([json.loads(x) for x in asked.read_text().splitlines() if x.strip()], env.get("PR", "")) if asked.is_file() else None
+        ok, text = comment(plan, results, Path(env["BEFORE"]).read_text(), datetime.now(UTC).strftime("%-d %b %Y %H:%M UTC"), still_open)
         Path(env["COMMENT"]).write_text(text)
         print(text)
-        output(complete="true" if ok else "false")
+        output(open_p1="unknown" if still_open is None else str(len(still_open)), complete="true" if ok else "false")
         return 0
     raise SystemExit(f"unknown command {cmd}")
 
