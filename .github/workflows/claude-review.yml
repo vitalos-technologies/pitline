@@ -3,7 +3,8 @@ name: claude-review
 # Automatic PR code review by Claude (Owner, 23 Oct 2026). Findings use Codex's P1/P2 badges so the planner's merge rule
 # ("never merge with an unanswered P1") reads both reviewers the same way. REVIEW.md is the standard; scripts/claude_review.py
 # says what is read, in which parts, and whether it was: only what no earlier review has read, and an unread line or a
-# missing summary fails the check `review` (until 25 Dec 2026 an empty review was green).
+# missing summary fails the check `review` (until 25 Dec 2026 an empty review was green), and so does a P1 whose thread is
+# still open, here or on a PR merged into this one: fix or answer it, resolve the thread, then re-run the failed job.
 # A ready PR is reviewed on every push; a draft when it gets the label `review` (claude-review-ask.yml).
 # Auth: the Owner's Claude subscription token in the Actions secret CLAUDE_CODE_OAUTH_TOKEN (`claude setup-token`);
 # without it the review is skipped, never green. Same-repo PRs only (never pull_request_target: fork code must not reach
@@ -42,6 +43,7 @@ jobs:
       on: ${{ steps.auth.outputs.ok }}
       plan: ${{ steps.plan.outputs.plan }}
       parts: ${{ steps.plan.outputs.parts }}
+      prs: ${{ steps.plan.outputs.prs }}  # the pull requests merged into this one
     steps:
       # a working copy left sparse by an earlier job (ci.yml nightly-yield's note)
       - name: Heal a working copy left sparse
@@ -290,11 +292,30 @@ jobs:
           [ -z "$id" ] || gh api "repos/${{ github.repository }}/issues/comments/$id" --jq .body > "$RUNNER_TEMP/before.md"
           echo "id=$id" >> "$GITHUB_OUTPUT"
 
+      # the file is there only when every pull request was asked about: not known is not the same as none
+      - name: The threads still open
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRS: ${{ needs.plan.outputs.prs }}
+        run: |
+          for n in $PR $PRS; do
+            gh api graphql --paginate -F n="$n" -f owner="${GITHUB_REPOSITORY%/*}" -f name="${GITHUB_REPOSITORY#*/}" -f query='
+              query($owner: String!, $name: String!, $n: Int!, $endCursor: String) {
+                repository(owner: $owner, name: $name) { pullRequest(number: $n) { reviewThreads(first: 100, after: $endCursor) {
+                  pageInfo { hasNextPage endCursor }
+                  nodes { isResolved path line comments(first: 1) { nodes { url body authorAssociation author { __typename } } } }
+                } } }
+              }' --jq ".data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved | not) | {pr: \"$n\", path, line}
+                       + (.comments.nodes[0] | {url, body, role: .authorAssociation, by: .author.__typename})"
+          done > "$RUNNER_TEMP/threads.part"
+          mv "$RUNNER_TEMP/threads.part" "$RUNNER_TEMP/threads.jsonl"
+
       - id: comment
         env:
           PLAN: ${{ needs.plan.outputs.plan }}
           RESULTS: ${{ toJSON(needs.read.outputs) }}
-        run: BEFORE="$RUNNER_TEMP/before.md" COMMENT="$RUNNER_TEMP/comment.md" python3 scripts/claude_review.py comment
+        run: BEFORE="$RUNNER_TEMP/before.md" THREADS="$RUNNER_TEMP/threads.jsonl" COMMENT="$RUNNER_TEMP/comment.md" python3 scripts/claude_review.py comment
 
       - name: Post it
         env:
@@ -304,8 +325,9 @@ jobs:
           if [ -n "$id" ]; then gh api -X PATCH "repos/${{ github.repository }}/issues/comments/$id" -f body="$body" >/dev/null
           else gh api -X POST "repos/${{ github.repository }}/issues/$PR/comments" -f body="$body" >/dev/null; fi
 
-      - name: Everything was read
-        if: ${{ !cancelled() && steps.comment.outputs.complete != 'true' }}
+      # (no count at all: the default branch still has the script from before 26 Dec 2026)
+      - name: Everything was read, and no P1 is open
+        if: ${{ !cancelled() && (steps.comment.outputs.complete != 'true' || (steps.comment.outputs.open_p1 || '0') != '0') }}
         run: |
-          echo "::error::the review is not complete: its comment on the PR says what was not read"
+          echo "::error::the review's comment on the PR says what was not read, or which P1 is still open: fix or answer it, resolve its thread, then re-run this job"
           exit 1
