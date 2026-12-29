@@ -41,7 +41,7 @@ jobs:
     runs-on: ${{ fromJSON(vars.RUNS_ON || '["self-hosted","autofix"]') }}
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Plan or apply the hosted migrations (Supabase Management API)
         env:
           MODE: ${{ inputs.mode }}

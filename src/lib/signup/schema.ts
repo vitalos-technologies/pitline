@@ -28,7 +28,7 @@ export type AccountInput = { name: string; email: string; password: string };
  * zod's email pattern (`z.email()`), copied: this module also runs in the browser, and importing zod
  * for one check added 64 KB gzipped to the sign-up pages. A test keeps it equal to zod's.
  */
-export const EMAIL_PATTERN = /^(?!\.)(?!.*\.\.)([A-Za-z0-9_'+\-\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$/;
+export const EMAIL_PATTERN = /^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$/;
 
 /** Exactly `z.email().safeParse(value).success` for a string. */
 function isEmail(value: string) {

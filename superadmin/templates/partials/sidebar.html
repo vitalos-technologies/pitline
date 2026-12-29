@@ -64,8 +64,9 @@
     </button>
 
     <details class="relative" data-menu>
-      <summary class="nav-item cursor-pointer list-none" aria-label="Account menu for {{ user.email }}" data-testid="user-menu">
-        <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-plate text-xs font-semibold text-plate-ink">{{ user_initials }}</span>
+      <summary class="nav-item cursor-pointer list-none" data-testid="user-menu">
+        <span class="sr-only">Account menu</span>
+        <span aria-hidden="true" class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-plate text-xs font-semibold text-plate-ink">{{ user_initials }}</span>
         <span class="nav-label min-w-0 text-left">
           <span class="block truncate text-[13px] text-white">{{ user.email }}</span>
           <span class="block truncate text-[11px] text-slate-300">{{ role_label }}</span>
