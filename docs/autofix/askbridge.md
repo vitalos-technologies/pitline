@@ -68,11 +68,11 @@ The booking host's CSP is set per garage in `src/proxy.ts`, built by `bookingSit
 
 Everything else the widget needs is already allowed on every booking page:
 
-- Cloudflare Turnstile (`https://challenges.cloudflare.com`) in `script-src`, `connect-src` and `frame-src`, which Askbridge loads when its bot check is on. Its challenge is the widget's only frame;
+- Cloudflare Turnstile (`https://challenges.cloudflare.com`) in `script-src`, `connect-src` and `frame-src`, for the booking form, and for an Askbridge loader from before its bot check moved into its own frame;
 - `img-src https:` for the workspace logo on the launcher;
 - `style-src 'unsafe-inline'` for the `<style>` elements and inline styles the widget creates.
 
-`frame-src` does not get the Askbridge origin: the widget draws in a shadow root, not a frame. A garage with the chat off gets no Askbridge origin at all.
+`frame-src` gets the Askbridge origin too: the widget draws in a shadow root, but its bot check runs in a small frame on Askbridge's own address (30 December 2026). A garage with the chat off gets no Askbridge origin at all.
 
 ## Local stub and checks
 

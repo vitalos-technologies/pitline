@@ -215,7 +215,8 @@ test("Askbridge chat: validated site key, on and off", async () => {
     const loaderOrigin = new URL(src!).origin;
     expect(sourcesOf("script-src")).toContain(loaderOrigin);
     expect(sourcesOf("connect-src")).toContain(loaderOrigin);
-    expect(sourcesOf("frame-src")).not.toContain(loaderOrigin);
+    // The chat's bot check runs in a frame on Askbridge's own address; no other site may be framed.
+    expect(sourcesOf("frame-src")).toEqual(["'self'", "https://challenges.cloudflare.com", loaderOrigin]);
     await expect(script).toHaveAttribute("data-site", siteKey);
     expect(await script.evaluate((element) => (element as HTMLScriptElement).async)).toBe(true);
     expect(await script.evaluate((element) => element.getAttributeNames().filter((name) => name.startsWith("data-")).sort())).toEqual(["data-nscript", "data-site"]);

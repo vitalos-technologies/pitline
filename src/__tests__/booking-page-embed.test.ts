@@ -87,8 +87,8 @@ describe("CSP per garage", () => {
     const on = bookingSiteCsp({ widgetOrigin: "https://askbridge.vitalos.co.uk" });
     expect(directive(on, "script-src")).toBe("script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://askbridge.vitalos.co.uk");
     expect(directive(on, "connect-src")).toBe("connect-src 'self' https://challenges.cloudflare.com https://askbridge.vitalos.co.uk");
-    // Askbridge draws its panel in a shadow root, not a frame: its only frame is Turnstile's, already allowed.
-    expect(directive(on, "frame-src")).toBe("frame-src 'self' https://challenges.cloudflare.com");
+    // Askbridge draws its panel in a shadow root; its bot check runs in a frame on its own origin.
+    expect(directive(on, "frame-src")).toBe("frame-src 'self' https://challenges.cloudflare.com https://askbridge.vitalos.co.uk");
     // The launcher shows the workspace logo (https) and styles itself with inline <style> elements.
     expect(directive(on, "img-src")).toContain("https:");
     expect(directive(on, "style-src")).toBe("style-src 'self' 'unsafe-inline'");
@@ -129,7 +129,7 @@ describe("proxy security headers", () => {
     expect(directive(csp, "frame-ancestors")).toBe("frame-ancestors 'self' https://www.hartleyroad.co.uk");
     expect(directive(csp, "script-src")).toContain("https://widget.askbridge.example");
     expect(directive(csp, "connect-src")).toContain("https://widget.askbridge.example");
-    expect(directive(csp, "frame-src")).not.toContain("askbridge");
+    expect(directive(csp, "frame-src")).toContain("https://widget.askbridge.example");
     expect(response.headers.get("x-frame-options")).toBeNull();
   });
 
