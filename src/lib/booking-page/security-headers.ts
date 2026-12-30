@@ -5,9 +5,10 @@
  * - Admin host (and 404s): `X-Frame-Options: SAMEORIGIN` + `frame-ancestors 'self'`.
  * - Garage booking host: no `X-Frame-Options`; a CSP whose `frame-ancestors` lists the sites the
  *   garage allowed (`garages.settings.embedOrigins`), and which lets the Askbridge loader's origin
- *   load scripts and take connections only when the garage has the chat on. The loader fetches its
- *   panel and calls its API on that same origin; its only frame and extra script are Turnstile's,
- *   which every booking page already allows, and its logo is an https image.
+ *   load scripts, take connections and open a frame only when the garage has the chat on. The loader
+ *   fetches its panel and calls its API on that same origin, and its bot check runs in a frame there;
+ *   a loader from before that frame uses Turnstile's own, which every booking page already allows. Its
+ *   logo is an https image.
  *
  * Pure (no I/O) so every shape is unit tested.
  */
@@ -50,7 +51,7 @@ export function bookingSiteCsp({ embedOrigins = [], widgetOrigin = null, dev = f
     `media-src ${sources(["'self'", "blob:", "https:"], [storageOrigin])}`,
     "font-src 'self' data:",
     `connect-src ${sources(["'self'", TURNSTILE_ORIGIN], widget, dev ? ["ws:", "wss:"] : [])}`,
-    `frame-src ${sources(["'self'", TURNSTILE_ORIGIN])}`,
+    `frame-src ${sources(["'self'", TURNSTILE_ORIGIN], widget)}`,
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
