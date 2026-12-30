@@ -23,7 +23,7 @@ class Command(BaseCommand):
     help = (
         "Turn Pitline items needing attention, and voicemails left in the last 24 hours, into in-app "
         "notifications for SuperAdmin and Support (each problem or voicemail notifies each person once). "
-        "Schedule every 5 minutes. Sends no email."
+        "Schedule hourly. Sends no email."
     )
 
     def handle(self, *args, **options):

@@ -161,5 +161,5 @@ Re-run **Super Admin deploy** for each new version. It keeps every secret and pa
 - `create_superadmin [--email EMAIL] [--password]` creates the bootstrap SuperAdmin if it is missing and otherwise leaves the account unchanged. The password is read **only** from `$BOOTSTRAP_ADMIN_PASSWORD`; `--password` resets an existing account's password from it.
 - `create_owner` creates or confirms the primary owner (`$PRIMARY_OWNER_EMAIL`) with no password. Only the owner grants or revokes SuperAdmin.
 - `issue_setup_link --email EMAIL` prints a single-use set-password link, valid for 30 minutes, to the terminal only. This app sends no email.
-- `notify_attention` turns Pitline items needing attention, and voicemails left in the last 24 hours, into bell notifications for SuperAdmin and Support (once per problem or voicemail per person). Schedule it every 5 minutes.
+- `notify_attention` turns Pitline items needing attention, and voicemails left in the last 24 hours, into bell notifications for SuperAdmin and Support (once per problem or voicemail per person). Schedule it hourly: Cloud Run bills at least a minute for each run.
 - `migrate` refuses `--database autofix`: Pitline's schema belongs to `supabase/migrations/`.

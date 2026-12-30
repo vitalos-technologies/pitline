@@ -40,7 +40,7 @@ Pitline Super Admin deployment (project ${PROJECT}, ${REGION})
                          (scale to zero; billed only while serving), runs as ${RUNTIME_SA}
   Release job            ${RELEASE_JOB}: run on every deploy, bin/release.sh (migrates the super admin's own schema)
   Scheduled job          ${NOTIFY_JOB}: manage.py notify_attention, started by Cloud Scheduler job ${NOTIFY_JOB}
-                         every 5 minutes (UTC) as ${SCHEDULER_SA}; its paused or running state is kept
+                         every hour (UTC) as ${SCHEDULER_SA}; its paused or running state is kept
   Image                  ghcr.io private package through the Artifact Registry remote repository ${MIRROR}
   Public address         https://${PUBLIC_HOST}${PREFIX} via the Pitline app (Vercel SUPERADMIN_ORIGIN=${ORIGIN},
                          SUPERADMIN_PROXY_SECRET); no DNS change
@@ -185,9 +185,12 @@ gcloud run deploy "$SERVICE" "${where[@]}" --image "$RUN_IMAGE" --service-accoun
   --port 8000 --cpu 1 --memory 512Mi --min-instances 0 --max-instances 1 --concurrency 50 --timeout 300 \
   --env-vars-file "$ENV_FILE" --set-secrets "$(joined "${secrets[@]}")" --update-labels "app=pitline-superadmin" --quiet
 
-echo "== Scheduled job (Pitline alerts into the bell every 5 minutes)"
+# Hourly, not every 5 minutes: Cloud Run bills at least a minute for each run of a job. 730 runs a month fit in its free
+# allowance, 8,640 do not. Nothing is missed: each run looks at everything open and at the last 24 hours, and tells each
+# person once.
+echo "== Scheduled job (Pitline alerts into the bell every hour)"
 job_deploy "$NOTIFY_JOB" "$ENV_FILE" "$(joined "${secrets[@]}")" --command "python" --args "manage.py,notify_attention"
-scheduler=(--schedule "*/5 * * * *" --time-zone UTC --http-method POST
+scheduler=(--schedule "0 * * * *" --time-zone UTC --http-method POST
   --uri "https://run.googleapis.com/v2/projects/${PROJECT}/locations/${REGION}/jobs/${NOTIFY_JOB}:run"
   --oauth-service-account-email "$SCHEDULER_SA")
 if gcloud scheduler jobs describe "$NOTIFY_JOB" --project "$PROJECT" --location "$REGION" >/dev/null 2>&1; then
