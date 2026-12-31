@@ -33,7 +33,6 @@
     "zizmor:artipacked:pulse-migrate.yml": 1,
     "zizmor:artipacked:superadmin-deploy.yml": 1,
     "zizmor:artipacked:superadmin.yml": 2,
-    "zizmor:artipacked:vercel-env.yml": 1,
     "zizmor:artipacked:voice-deploy.yml": 1
    }
   },

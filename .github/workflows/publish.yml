@@ -1,40 +1,59 @@
-name: Sync Vercel env
+name: Publish
 
-# Run by hand (Actions > Sync Vercel env > Run workflow) after adding or changing a repository secret or
-# variable. scripts/ci/sync-vercel-env.mjs copies each one named below into the Vercel project; one not
-# set in GitHub yet is skipped. To sync a new name, add it here (SECRET__ for secrets, VAR__ for variables).
+# Publishes Pitline to Cloudflare as the Worker `pitline-web` (docs/autofix/INFRA.md, "Cloudflare"), with the
+# repository's secrets and variables named below; scripts/ci/cloudflare-settings.mjs passes them on, and one
+# not set in GitHub yet is skipped. After a merge to main that touches the app, or by hand after changing a
+# secret or variable. To add a name, add it here (SECRET__ for secrets, VAR__ for plain settings).
+# Until the move is merged, a push to its branch publishes too.
 on:
   workflow_dispatch:
-    inputs:
-      targets:
-        description: Vercel environments to write. Preview deployments get MESSAGING_MODE too, so they would send real messages.
-        type: choice
-        default: production
-        options:
-          - production
-          - production,preview
+  push:
+    branches: [main, claude/cloudflare-hosting]
+    paths:
+      - "src/**"
+      - "public/**"
+      - "scripts/ci/cloudflare-settings.mjs"
+      - ".github/workflows/publish.yml"
+      - "next.config.ts"
+      - "open-next.config.ts"
+      - "worker.ts"
+      - "wrangler.jsonc"
+      - "package.json"
+      - "pnpm-lock.yaml"
 
 permissions:
   contents: read
 
 concurrency:
-  group: vercel-env
+  group: publish
   cancel-in-progress: false
 
 jobs:
-  sync:
-    runs-on: ${{ fromJSON(vars.RUNS_ON || '["self-hosted","autofix"]') }}
-    timeout-minutes: 10
+  publish:
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/cloudflare-hosting'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      WRANGLER_SEND_METRICS: "false"
+      # What the app's safety checks ask for: no mock provider, no developer host (docs/autofix/INFRA.md).
+      VERCEL_ENV: production
     steps:
+      - name: Is the key there?
+        env:
+          KEY: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: test -n "$KEY" || { echo "::error::The repository secret CLOUDFLARE_API_TOKEN is missing."; exit 1; }
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
-      - name: Copy repository secrets and variables into Vercel
-        run: node scripts/ci/sync-vercel-env.mjs
+      - run: corepack enable && pnpm install --frozen-lockfile
+      - name: Pass the settings on
+        run: node scripts/ci/cloudflare-settings.mjs "$RUNNER_TEMP/settings.json"
         env:
-          VERCEL_TARGETS: ${{ inputs.targets }}
-          # Secrets (Vercel "sensitive")
+          # Secrets
           SECRET__AGENT_TOKEN_PEPPER: ${{ secrets.AGENT_TOKEN_PEPPER }}
           SECRET__BOOKING_MANAGEMENT_SECRET: ${{ secrets.BOOKING_MANAGEMENT_SECRET }}
           SECRET__BOOKING_STATE_SECRET: ${{ secrets.BOOKING_STATE_SECRET }}
@@ -51,8 +70,7 @@ jobs:
           # Resend key (another product's account).
           SECRET__RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           SECRET__RESEND_WEBHOOK_SECRET: ${{ secrets.RESEND_WEBHOOK_SECRET }}
-          SECRET__SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-          # Stripe: test mode unless STRIPE_LIVE_MODE is "true" (sync-vercel-env.mjs and the app accept only a
+          # Stripe: test mode unless STRIPE_LIVE_MODE is "true" (cloudflare-settings.mjs and the app accept only a
           # key of that mode). A repository secret of this name overrides the organisation's.
           SECRET__STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
           SECRET__STRIPE_BILLING_WEBHOOK_SECRET: ${{ secrets.STRIPE_BILLING_WEBHOOK_SECRET }}
@@ -69,12 +87,10 @@ jobs:
           SECRET__TWILIO_WHATSAPP_FROM: ${{ secrets.TWILIO_WHATSAPP_FROM }}
           SECRET__VEHICLE_DATA_GLOBAL_API_KEY: ${{ secrets.VEHICLE_DATA_GLOBAL_API_KEY }}
           SECRET__VEHICLE_FACTS_PEPPER: ${{ secrets.VEHICLE_FACTS_PEPPER }}
-          SECRET__VERCEL_API_TOKEN: ${{ secrets.VERCEL_API_TOKEN }}
-          # Variables (Vercel "encrypted")
+          # Plain settings
           # Pitline's own line (A420, D23: Temitope, 29 Oct 2026, "only on pitline"): answered in the product's name, voicemail only.
           VAR__AUTOFIX_PLATFORM_VOICE_NUMBERS: ${{ vars.AUTOFIX_PLATFORM_VOICE_NUMBERS || '+441146974393' }}
           # Stripe for Pitline's own billing and garage payments (Temitope, 29 Oct 2026; Connect on).
-          # Run Launch ops stripe-setup first: it puts the price ids and webhook secrets in Vercel.
           VAR__BILLING_PROVIDER: ${{ vars.BILLING_PROVIDER || 'stripe' }}
           # VAT on Pitline's plans through Stripe Tax: off until Vitalos is VAT registered. Always written, so
           # deleting the repository variable turns it off again.
@@ -125,7 +141,23 @@ jobs:
           VAR__VEHICLE_DATA_GLOBAL_BASE_URL: ${{ vars.VEHICLE_DATA_GLOBAL_BASE_URL }}
           VAR__VEHICLE_DATA_GLOBAL_PACKAGE: ${{ vars.VEHICLE_DATA_GLOBAL_PACKAGE }}
           VAR__VEHICLE_LOOKUP_PROVIDER: ${{ vars.VEHICLE_LOOKUP_PROVIDER }}
-          VAR__VERCEL_DOMAIN_CNAME_TARGET: ${{ vars.VERCEL_DOMAIN_CNAME_TARGET }}
-          VAR__VERCEL_DOMAINS_MODE: ${{ vars.VERCEL_DOMAINS_MODE }}
-          VAR__VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
-          VAR__VERCEL_TEAM_ID: ${{ vars.VERCEL_TEAM_ID }}
+      - run: pnpm build:cloudflare
+      - name: Publish
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        # The key may edit Workers but not list the user's memberships, which is how wrangler looks the
+        # account up. The key reaches one account, so its id is read here.
+        run: |
+          CLOUDFLARE_ACCOUNT_ID=$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            https://api.cloudflare.com/client/v4/accounts |
+            node -e 'const r = JSON.parse(require("fs").readFileSync(0, "utf8")).result; if (r.length !== 1) throw new Error(`the key reaches ${r.length} accounts, expected one`); console.log(r[0].id)')
+          export CLOUDFLARE_ACCOUNT_ID
+          pnpm exec opennextjs-cloudflare populateCache remote
+          # Until the domain moves, the app takes its own test address for the admin host, as it did *.vercel.app.
+          test_host=$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" |
+            node -e 'console.log("pitline-web." + JSON.parse(require("fs").readFileSync(0, "utf8")).result.subdomain + ".workers.dev")')
+          pnpm exec wrangler deploy --secrets-file "$RUNNER_TEMP/settings.json" --var "VERCEL_URL:$test_host" --message "$GITHUB_SHA"
+      - name: Remove the settings file
+        if: always()
+        run: rm -f "$RUNNER_TEMP/settings.json"

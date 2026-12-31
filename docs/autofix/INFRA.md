@@ -51,6 +51,17 @@ Django super admin (P5.1, `superadmin/`, its own container; see `superadmin/.env
 
 Django super admin deploy (D18, A416, A417, D25): `.github/workflows/superadmin-deploy.yml` (run by hand) builds `ghcr.io/vitalos-technologies/autofix-superadmin` (private), prepares Pitline's Supabase project (role and schema `superadmin_app`, `autofix_superadmin` login) over the Management API when asked, deploys to Cloud Run (see "Cloud Run" below: release job `pitline-superadmin-release`, service `pitline-superadmin`, job `pitline-superadmin-notify` started every 5 minutes by Cloud Scheduler), checks the origin answers 404 without the proxy secret and 200 with it, then sets Vercel's `SUPERADMIN_ORIGIN` (`https://pitline-superadmin-447460690610.europe-west2.run.app`) and `SUPERADMIN_PROXY_SECRET` (Production) and redeploys. Repository secrets: `VERCEL_API_TOKEN`, and optionally `SUPERADMIN_DATABASE_URL` + `SUPERADMIN_AUTOFIX_DATABASE_URL` (from `superadmin/deploy/supabase_roles.sql`, A418) or `SUPABASE_ACCESS_TOKEN` to replace the connection strings. The container's own secrets are kept in Secret Manager. Steps: `superadmin/README.md`, "Deploy". Until 1 Nov 2026 this deployed to Azure Container Apps `autofix-superadmin` in `rg-autofix-superadmin` with `AZURE_*` and `GHCR_PULL_TOKEN` secrets, which are no longer used.
 
+## Cloudflare (the app's host from January 2027)
+
+The app moves from Vercel to a Cloudflare Worker, `pitline-web`, built with OpenNext. Until the domain has moved, the rest of this page still describes Vercel.
+
+- **Publish:** `.github/workflows/publish.yml`, after a merge to `main` that touches the app, or by hand. It builds with the repository's secrets and variables and uploads them together with the app (`scripts/ci/cloudflare-settings.mjs`), so GitHub stays the one place they are kept. It needs the repository secret `CLOUDFLARE_API_TOKEN` (Workers: edit).
+- **Visitor address:** `worker.ts` overwrites `x-forwarded-for`, `x-real-ip`, `x-forwarded-host` and `x-forwarded-proto` on every request, as Vercel does, from `cf-connecting-ip` and the request's own address (`src/lib/cloudflare/visitor-headers.ts`). Without that a visitor could choose the address the rate limits count.
+- **`VERCEL_ENV=production`** is set in `wrangler.jsonc`: the app's safety checks (no mock provider, no developer host in production) ask for it by that name.
+- **Daily jobs:** Cloudflare calls `worker.ts` at the times in `wrangler.jsonc`, and it asks `/api/cron/daily` with `CRON_SECRET`. Empty until the domain moves, because the jobs send reminders.
+- **Limits:** 30 seconds of computing per request. Files and pages made at build time are served without running the Worker.
+- **Not there yet:** a garage's own domain (`src/lib/vercel/domains.ts` still talks to Vercel; without its settings the page says that it isn't available), `/superadmin` and the AI front desk's phone relay (their deploy workflows still write their settings to Vercel).
+
 ## Jobs and crons (P3.7)
 
 The job queue is the `jobs` table (P3.6). `GET /api/cron/<name>` (`Authorization: Bearer $CRON_SECRET`, which Vercel Cron sends by itself) queues that name's platform job for the current period (dedupe key per UTC day, per 10-minute slot for `reminders.send`, per 5-minute slot for `domains.check`), then drains due jobs of every kind for up to 20 seconds. `POST /api/jobs/drain` (same header; optional JSON `{"kinds": [...], "budgetMs": 1000-50000}`) only drains. Booking notifications and HELP answers are also drained straight after the request that queued them (`after()`).

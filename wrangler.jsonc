@@ -1,0 +1,36 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "pitline-web",
+  "main": "worker.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": [
+    "nodejs_compat",
+    "global_fetch_strictly_public"
+  ],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  // Next to the Supabase project in London: every page asks it several things.
+  "placement": {
+    "region": "aws:eu-west-2"
+  },
+  // A request that computes for longer than this is stopped, so a loop can't run up a bill.
+  "limits": {
+    "cpu_ms": 30000
+  },
+  // The daily jobs send reminders, so they start only when the domain moves here. Then: "0 11 * * *", which is
+  // 11:00 in London in winter and 12:00 in summer, inside the hours reminders may be sent.
+  "triggers": { "crons": [] },
+  "observability": {
+    "enabled": true
+  },
+  // What the app's safety checks ask for (no mock provider, no developer host). Everything else comes from
+  // the repository's secrets and variables: .github/workflows/publish.yml.
+  "vars": {
+    "VERCEL_ENV": "production"
+  },
+  // The test address. Off once the domain has moved.
+  "workers_dev": true,
+  "preview_urls": false
+}

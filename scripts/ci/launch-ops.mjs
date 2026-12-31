@@ -49,7 +49,7 @@ const MIGRATION_PROBES = [
   ["20261029003000", "platform_enquiries?select=id"],
 ];
 
-// Same cleaning as sync-vercel-env.mjs: no byte-order mark, no stray whitespace.
+// Same cleaning as cloudflare-settings.mjs: no byte-order mark, no stray whitespace.
 function clean(value) {
   return (value ?? "").replace(/^﻿/, "").trim();
 }
@@ -1072,7 +1072,7 @@ async function stripeSetup() {
   if (![null, "true", "false"].includes(env("STRIPE_LIVE_MODE"))) console.log("  note: STRIPE_LIVE_MODE is neither true nor false, so it counts as test mode");
   if (![null, "true", "false"].includes(vatSetting)) console.log("  note: BILLING_COLLECT_VAT is neither true nor false, so VAT counts as off");
   if (missing(["STRIPE_SECRET_KEY"])) return fail("Stripe is not configured");
-  // Test mode unless STRIPE_LIVE_MODE is true, as the app (src/lib/billing/index.ts) and sync-vercel-env.mjs.
+  // Test mode unless STRIPE_LIVE_MODE is true, as the app (src/lib/billing/index.ts) and cloudflare-settings.mjs.
   const refusal = stripeKeyRefusal(env("STRIPE_SECRET_KEY"));
   if (refusal) return fail(`${refusal}, so nothing was read or changed`);
   const badAmounts = STRIPE_PRICES.filter((plan) => planPence(plan) === null).map((plan) => plan.amountName);

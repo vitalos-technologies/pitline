@@ -1,0 +1,21 @@
+/**
+ * What the app may believe about a visitor on Cloudflare (docs/autofix/INFRA.md, "Cloudflare").
+ *
+ * The app reads the visitor's address from `x-forwarded-for` and `x-real-ip`, and its own public address
+ * from `x-forwarded-host` and `x-forwarded-proto`. Vercel overwrites all four on every request. Cloudflare
+ * passes on what the visitor sent (and adds to `x-forwarded-for`), so a visitor could choose the address
+ * that the rate limits count. Only `cf-connecting-ip` is Cloudflare's own word. This does what Vercel did.
+ */
+export function withTrustedVisitorHeaders(request: Request): Request {
+  const headers = new Headers(request.headers);
+  const url = new URL(request.url);
+  const address = headers.get("cf-connecting-ip")?.trim();
+  for (const name of ["x-forwarded-for", "x-real-ip"]) {
+    if (address) headers.set(name, address);
+    else headers.delete(name);
+  }
+  headers.delete("forwarded");
+  headers.set("x-forwarded-host", url.host);
+  headers.set("x-forwarded-proto", url.protocol.replace(/:$/, ""));
+  return new Request(request, { headers });
+}

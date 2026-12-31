@@ -2,7 +2,7 @@
 
 > **Since 26 Dec 2026 the tests run on GitHub's own machines again** (`ci.yml` and `superadmin.yml`, `ubuntu-24.04`): the
 > repository is public, so they cost nothing, each job starts on a clean machine, and nothing waits for the build VM.
-> The deploy workflows (`voice-deploy`, `superadmin-deploy`, `vercel-env`, `pulse-migrate`, `launch-ops`) still use the
+> The deploy workflows (`voice-deploy`, `superadmin-deploy`, `pulse-migrate`, `launch-ops`) still use the
 > runner below. To bring the tests back to it, set the repository variable `RUNS_ON` to `["self-hosted","autofix"]`.
 
 **Why:** GitHub-hosted runners for `vitalos-technologies` are blocked by org billing: every hosted job failed in about two
