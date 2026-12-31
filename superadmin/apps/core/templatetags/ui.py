@@ -1,4 +1,4 @@
-"""Presentation helpers: inline SVG icons, sparklines, colour swatches and badge styles.
+"""Presentation helpers: inline SVG icons, sparklines and badge styles.
 
 Everything is rendered server-side as inline SVG so the strict CSP needs no inline styles or scripts.
 """
@@ -6,7 +6,7 @@ Everything is rendered server-side as inline SVG so the strict CSP needs no inli
 from decimal import Decimal
 
 from django import template
-from django.utils.html import format_html, format_html_join
+from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 
 register = template.Library()
@@ -104,26 +104,6 @@ def icon(name, classes="h-5 w-5", colour=None):
         classes,
         _hex(colour),
         shapes,
-    )
-
-
-@register.simple_tag
-def swatch(colour, classes="h-3 w-3"):
-    """Colour dot drawn with an SVG fill attribute (CSP blocks inline style attributes)."""
-    return format_html(
-        '<svg class="{}" viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="5" fill="{}"/></svg>',
-        classes,
-        _hex(colour, "#1446A5"),
-    )
-
-
-@register.simple_tag
-def accent_bar(colour, classes="h-1.5 w-full"):
-    return format_html(
-        '<svg class="{}" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true">'
-        '<rect width="100" height="4" fill="{}"/></svg>',
-        classes,
-        _hex(colour, "#1446A5"),
     )
 
 
@@ -230,13 +210,6 @@ def badge_class(value):
     return _BADGE + _STYLES[_TONES.get(str(value), "slate")]
 
 
-@register.simple_tag
-def badges(values, classes=""):
-    return format_html_join(
-        "", '<span class="{} {}">{}</span>', ((badge_class(value), classes, value) for value in values or [])
-    )
-
-
 @register.filter
 def delta(current, previous):
     """Signed change between two KPI values, or empty."""
@@ -244,37 +217,6 @@ def delta(current, previous):
         return ""
     change = current.value - previous.value
     return f"+{change}" if change > 0 else f"{change}"
-
-
-@register.filter
-def dictget(mapping, key):
-    return (mapping or {}).get(key, 0)
-
-
-@register.filter
-def initials(user_or_email) -> str:
-    """Two-letter avatar initials from a user (full name, else email) or an email address."""
-    text = (
-        getattr(user_or_email, "full_name", "")
-        or getattr(user_or_email, "email", "")
-        or str(user_or_email or "")
-    )
-    words = text.split("@")[0].replace(".", " ").replace("_", " ").split()
-    return "".join(word[0] for word in words[:2]).upper() or "?"
-
-
-@register.filter
-def duration(delta) -> str:
-    """'3 h 20 min' for a timedelta; empty for None."""
-    if delta is None:
-        return ""
-    minutes = int(delta.total_seconds() // 60)
-    if minutes < 60:
-        return f"{max(minutes, 0)} min"
-    hours, minutes = divmod(minutes, 60)
-    if hours < 48:
-        return f"{hours} h {minutes} min" if minutes else f"{hours} h"
-    return f"{hours // 24} days"
 
 
 @register.filter
