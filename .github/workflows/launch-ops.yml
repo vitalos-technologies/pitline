@@ -13,8 +13,6 @@ on:
         default: report
         options:
           - report
-          - vercel-domains
-          - vercel-secrets
           - twilio-webhooks
           - twilio-number
           - twilio-buy-mobile
@@ -58,10 +56,6 @@ jobs:
           LAUNCH_APPLY: ${{ inputs.apply }}
           LAUNCH_NUMBER: ${{ inputs.number }}
           LAUNCH_GARAGE: ${{ inputs.garage }}
-          # Vercel
-          VERCEL_API_TOKEN: ${{ secrets.VERCEL_API_TOKEN }}
-          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
-          VERCEL_TEAM_ID: ${{ vars.VERCEL_TEAM_ID }}
           NEXT_PUBLIC_ADMIN_HOST: ${{ vars.NEXT_PUBLIC_ADMIN_HOST }}
           NEXT_PUBLIC_TENANT_ROOT_DOMAIN: ${{ vars.NEXT_PUBLIC_TENANT_ROOT_DOMAIN }}
           NEXT_PUBLIC_SITE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL }}

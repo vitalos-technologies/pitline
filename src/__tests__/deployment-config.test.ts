@@ -2,20 +2,30 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { requiredBookingVariables, requiredProductionVariables } from "@/lib/env";
 
-const vercel = JSON.parse(readFileSync("vercel.json", "utf8")) as { regions?: string[]; crons?: Array<{ path: string; schedule: string }> };
+// Its comments go first: JSON.parse takes none. No value in the file holds two slashes after a space.
+const worker = JSON.parse(readFileSync("wrangler.jsonc", "utf8").replace(/^\s*\/\/.*$/gm, "")) as {
+  placement?: { region?: string };
+  triggers?: { crons?: string[] };
+  limits?: { cpu_ms?: number };
+  vars?: Record<string, string>;
+};
 const envExample = readFileSync(".env.example", "utf8");
 
 describe("production deployment configuration", () => {
-  it("runs functions in London, next to the Supabase project (eu-west-2)", () => {
-    // Vercel's default, iad1 (Washington, D.C.), put every Supabase call on a transatlantic round trip
-    // (about 125 ms each, measured 29 Oct 2026). Hobby allows one region.
-    expect(vercel.regions).toEqual(["lhr1"]);
+  it("runs next to the Supabase project in London (eu-west-2)", () => {
+    // From Washington, D.C., every Supabase call was a transatlantic round trip (about 125 ms each, measured
+    // 29 Oct 2026).
+    expect(worker.placement?.region).toBe("aws:eu-west-2");
   });
 
-  it("uses one daily cron on Vercel Hobby, inside the reminders send window", () => {
-    // 11:00 UTC is 11:00 (GMT) or 12:00 (BST) in London: after the 10:00 reminder time, inside
-    // 09:00–19:00, and Hobby's within-the-hour start still lands before 13:00.
-    expect(vercel.crons).toEqual([{ path: "/api/cron/daily", schedule: "0 11 * * *" }]);
+  it("runs the daily jobs once a day, inside the reminders send window", () => {
+    // 11:00 UTC is 11:00 (GMT) or 12:00 (BST) in London: after the 10:00 reminder time, inside 09:00–19:00.
+    expect(worker.triggers?.crons).toEqual(["0 11 * * *"]);
+  });
+
+  it("stops a request that computes too long, and counts as production for the app's safety checks", () => {
+    expect(worker.limits?.cpu_ms).toBe(30_000);
+    expect(worker.vars?.VERCEL_ENV).toBe("production");
   });
 
   it("uses the Supabase secret-key contract without the legacy variable", () => {

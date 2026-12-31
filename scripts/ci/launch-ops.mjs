@@ -1,18 +1,18 @@
 // Gate 4 launch steps (docs/autofix/LAUNCH.md), run from GitHub Actions with the repository's secrets and
 // variables (.github/workflows/launch-ops.yml), so nobody pastes a key into a chat or a terminal.
 //
-//   LAUNCH_TASK   report | vercel-domains | vercel-secrets | twilio-webhooks | twilio-number | twilio-buy-mobile | resend-domain | supabase-migrate | supabase-auth
+//   LAUNCH_TASK   report | twilio-webhooks | twilio-number | twilio-buy-mobile | resend-domain | supabase-migrate | supabase-auth
 //                 | stripe-setup
 //   LAUNCH_APPLY  "true" to change anything; otherwise every task only reports what it would do.
 //
 // Prints names, statuses, hosts and public DNS records only: never a secret value. Phone numbers are
 // shown by their last four digits.
 
-import { randomBytes } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { workerSecrets } from "./worker-secrets.mjs";
 
-const TASKS = ["report", "vercel-domains", "vercel-secrets", "twilio-webhooks", "twilio-number", "twilio-buy-mobile", "resend-domain", "supabase-migrate", "supabase-auth", "stripe-setup"];
+const TASKS = ["report", "twilio-webhooks", "twilio-number", "twilio-buy-mobile", "resend-domain", "supabase-migrate", "supabase-auth", "stripe-setup"];
 // Cloudflare zone of vitalos.co.uk (docs/autofix/INFRA.md); CLOUDFLARE_ZONE_ID overrides it. The Resend sending
 // domain is pitline.co.uk since D23, so set CLOUDFLARE_ZONE_ID to the pitline.co.uk zone for resend-domain.
 const DEFAULT_ZONE_ID = "99115a2bb8d6630faff3cb8151e1f35c";
@@ -97,7 +97,7 @@ function errorText(result) {
 
 // Every name the tasks read, so a secret saved under the wrong name (or in the wrong place) shows at once.
 const KEYS = [
-  "VERCEL_API_TOKEN", "VERCEL_PROJECT_ID", "VERCEL_TEAM_ID", "NEXT_PUBLIC_SITE_URL",
+  "NEXT_PUBLIC_SITE_URL",
   "TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_MESSAGING_SERVICE_SID",
   "RESEND_API_KEY", "RESEND_ADMIN_API_KEY", "RESEND_FROM_EMAIL", "CLOUDFLARE_API_TOKEN",
   "NEXT_PUBLIC_SUPABASE_URL", "SUPABASE_SECRET_KEY", "SUPABASE_ACCESS_TOKEN", "STRIPE_SECRET_KEY",
@@ -113,151 +113,6 @@ function siteOrigin() {
   const url = new URL(site);
   if (url.protocol !== "https:") throw new Error("NEXT_PUBLIC_SITE_URL must be https");
   return url.origin;
-}
-
-// ---------------------------------------------------------------------------------------------------------
-// Vercel: attach the admin host and the wildcard for free garage links (LAUNCH 3.2)
-// ---------------------------------------------------------------------------------------------------------
-
-async function vercelDomains() {
-  heading("Vercel domains");
-  if (missing(["VERCEL_API_TOKEN", "VERCEL_PROJECT_ID", "VERCEL_TEAM_ID"])) return fail("Vercel is not configured");
-  const token = env("VERCEL_API_TOKEN");
-  const project = encodeURIComponent(env("VERCEL_PROJECT_ID"));
-  const team = `teamId=${encodeURIComponent(env("VERCEL_TEAM_ID"))}`;
-  const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
-  const adminHost = env("NEXT_PUBLIC_ADMIN_HOST") ?? "pitline.co.uk";
-  const tenantRoot = env("NEXT_PUBLIC_TENANT_ROOT_DOMAIN") ?? "pitline.co.uk";
-  const hosts = [...new Set([adminHost, `*.${tenantRoot}`])];
-
-  for (const host of hosts) {
-    let domain = await call(`https://api.vercel.com/v9/projects/${project}/domains/${encodeURIComponent(host)}?${team}`, { headers });
-    if (domain.status === 404) {
-      if (!apply) {
-        console.log(`  ${host}: not on the project (would add)`);
-        continue;
-      }
-      domain = await call(`https://api.vercel.com/v10/projects/${project}/domains?${team}`, { method: "POST", headers, body: JSON.stringify({ name: host }) });
-      if (!domain.ok) {
-        fail(`${host}: add failed, ${errorText(domain)}`);
-        continue;
-      }
-      console.log(`  ${host}: added to the project`);
-    } else if (!domain.ok) {
-      fail(`${host}: ${errorText(domain)}`);
-      continue;
-    }
-    if (domain.body?.verified === false && apply) {
-      const verified = await call(`https://api.vercel.com/v9/projects/${project}/domains/${encodeURIComponent(host)}/verify?${team}`, { method: "POST", headers });
-      if (verified.ok) domain = verified;
-    }
-    console.log(`  ${host}: verified=${domain.body?.verified}`);
-    for (const record of domain.body?.verification ?? []) {
-      console.log(`    needs ${record.type} ${record.domain} = ${record.value} (${record.reason ?? "verification"})`);
-    }
-    const config = await call(`https://api.vercel.com/v6/domains/${encodeURIComponent(host)}/config?${team}&projectIdOrName=${project}`, { headers });
-    if (config.ok) {
-      console.log(`    dns: misconfigured=${config.body?.misconfigured} configuredBy=${config.body?.configuredBy ?? "none"} challenges=${(config.body?.acceptedChallenges ?? []).join(",") || "none"}`);
-    } else {
-      console.log(`    dns: ${errorText(config)}`);
-    }
-  }
-}
-
-// ---------------------------------------------------------------------------------------------------------
-// Vercel: the app's own random secrets (LAUNCH 3.3), generated here so nobody makes or pastes them
-// ---------------------------------------------------------------------------------------------------------
-
-// Created only where missing, never replaced: rotating one revokes agent tokens, retires sent manage and
-// unsubscribe links, empties the vehicle cache or disconnects every accounting connection. Production and
-// Preview get different values, made in this job and sent only to Vercel (type sensitive, so nobody can
-// read them back). [name, encoding, random bytes]
-const GENERATED_SECRETS = [
-  ["BOOKING_MANAGEMENT_SECRET", "base64url", 48],
-  ["BOOKING_STATE_SECRET", "base64url", 48],
-  ["CRON_SECRET", "base64url", 48],
-  ["VEHICLE_FACTS_PEPPER", "base64url", 48],
-  ["AGENT_TOKEN_PEPPER", "base64url", 48],
-  ["ACCOUNTING_TOKEN_KEY", "hex", 32],
-];
-const SECRET_TARGETS = ["production", "preview"];
-
-// Project, team and headers for the Vercel REST API (call only after `missing()` found all three names).
-function vercelApi() {
-  return {
-    project: encodeURIComponent(env("VERCEL_PROJECT_ID")),
-    team: `teamId=${encodeURIComponent(env("VERCEL_TEAM_ID"))}`,
-    headers: { Authorization: `Bearer ${env("VERCEL_API_TOKEN")}`, "Content-Type": "application/json" },
-  };
-}
-
-// The project's env vars (names, types and targets; no values).
-async function vercelEnvs({ project, team, headers }) {
-  const list = await call(`https://api.vercel.com/v9/projects/${project}/env?${team}`, { headers });
-  // A branch-only Preview value does not cover the other branches.
-  return { list, envs: list.ok ? (list.body?.envs ?? []).filter((entry) => !entry.gitBranch) : [] };
-}
-
-// Production reads its variables at build time: rebuild the current production deployment with them.
-async function redeployProduction({ project, team, headers }, readyMessage) {
-  const deployments = await call(`https://api.vercel.com/v6/deployments?projectId=${project}&target=production&state=READY&limit=1&${team}`, { headers });
-  const current = deployments.body?.deployments?.[0];
-  if (!deployments.ok || !current) return fail(`no ready production deployment to redeploy (${errorText(deployments)}); redeploy by hand`);
-  const redeploy = await call(`https://api.vercel.com/v13/deployments?${team}`, {
-    method: "POST",
-    headers,
-    body: JSON.stringify({ name: current.name, deploymentId: current.uid, target: "production" }),
-  });
-  if (!redeploy.ok) return fail(`redeploy: ${errorText(redeploy)}; redeploy by hand`);
-  console.log(`  redeploying production (${current.uid} -> ${redeploy.body.id})`);
-  const deadline = Date.now() + 12 * 60 * 1000;
-  for (;;) {
-    const state = (await call(`https://api.vercel.com/v13/deployments/${encodeURIComponent(redeploy.body.id)}?${team}`, { headers })).body?.readyState;
-    if (state === "READY") return console.log(`  ${readyMessage}`);
-    if (state === "ERROR" || state === "CANCELED") return fail(`the redeploy ended ${state}`);
-    if (Date.now() > deadline) return fail("the redeploy was not ready within 12 minutes; check it in Vercel");
-    await new Promise((resolve) => setTimeout(resolve, 15_000));
-  }
-}
-
-async function vercelSecrets() {
-  heading("Vercel generated secrets");
-  if (missing(["VERCEL_API_TOKEN", "VERCEL_PROJECT_ID", "VERCEL_TEAM_ID"])) return fail("Vercel is not configured");
-  const vercel = vercelApi();
-  const { project, team, headers } = vercel;
-
-  const { list, envs } = await vercelEnvs(vercel);
-  if (!list.ok) return fail(`env list: ${errorText(list)}`);
-
-  let productionChanged = false;
-  for (const [name, encoding, bytes] of GENERATED_SECRETS) {
-    const targets = new Set(envs.filter((entry) => entry.key === name).flatMap((entry) => entry.target ?? []));
-    const absent = SECRET_TARGETS.filter((target) => !targets.has(target));
-    if (!absent.length) {
-      console.log(`  ${name}: set (${SECRET_TARGETS.join(", ")})`);
-      continue;
-    }
-    if (!apply) {
-      console.log(`  ${name}: missing for ${absent.join(", ")} (would generate)`);
-      continue;
-    }
-    for (const target of absent) {
-      const value = randomBytes(bytes).toString(encoding);
-      const created = await call(`https://api.vercel.com/v10/projects/${project}/env?${team}`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify({ key: name, value, type: "sensitive", target: [target] }),
-      });
-      if (!created.ok) {
-        fail(`${name} (${target}): ${errorText(created)}`);
-        continue;
-      }
-      console.log(`  ${name}: generated for ${target}`);
-      if (target === "production") productionChanged = true;
-    }
-  }
-  if (!productionChanged) return;
-  await redeployProduction(vercel, "production redeployed with the new secrets");
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -376,7 +231,7 @@ async function twilioNumber() {
       if (!pointed.ok) return fail(`${lastFour(wanted)} voice: ${errorText(pointed)}`);
       console.log(`  ${lastFour(wanted)}: calls and call status point at ${ours}`);
     }
-    console.log("  It is answered as the platform line only while AUTOFIX_PLATFORM_VOICE_NUMBERS lists it (Sync Vercel env).");
+    console.log("  It is answered as the platform line only while AUTOFIX_PLATFORM_VOICE_NUMBERS lists it (publish.yml).");
     return;
   }
 
@@ -720,8 +575,8 @@ async function supabase() {
 
 // ---------------------------------------------------------------------------------------------------------
 // Stripe (P5.2 billing, P5.4 payments, P5.11 service plans; DECISIONS D17): the Essentials, Pro and
-// extra-site prices, the billing and Connect webhook endpoints, and their ids and signing secrets in
-// Vercel production. Test mode unless STRIPE_LIVE_MODE is "true". BILLING_PROVIDER and PAYMENTS_PROVIDER
+// extra-site prices, the billing and Connect webhook endpoints, and the endpoints' signing secrets on the
+// app's Cloudflare Worker. Test mode unless STRIPE_LIVE_MODE is "true". BILLING_PROVIDER and PAYMENTS_PROVIDER
 // are never set here: they are switched on separately.
 // ---------------------------------------------------------------------------------------------------------
 
@@ -792,32 +647,6 @@ function stripeApi(key) {
 }
 
 const pounds = (pence) => `£${(pence / 100).toFixed(2)} a month`;
-const productionEntries = (envs, key) => envs.filter((entry) => entry.key === key && (entry.target ?? []).includes("production"));
-
-/** Creates `key` for Production, or replaces the value of the entry that covers Production. Never prints the value. */
-async function putProductionEnv({ project, team, headers }, envs, key, value, type) {
-  // A Stripe API key of the other mode never reaches Vercel.
-  if (/^(sk|rk)_(test|live)_/.test(value) && stripeKeyRefusal(value)) return { ok: false, error: `refused, ${stripeKeyRefusal(value)}` };
-  const [entry] = productionEntries(envs, key);
-  const result = entry
-    ? await call(`https://api.vercel.com/v9/projects/${project}/env/${encodeURIComponent(entry.id)}?${team}`, { method: "PATCH", headers, body: JSON.stringify({ value, type }) })
-    : await call(`https://api.vercel.com/v10/projects/${project}/env?${team}`, { method: "POST", headers, body: JSON.stringify({ key, value, type, target: ["production"] }) });
-  if (!result.ok) return { ok: false, error: errorText(result) };
-  console.log(`  ${key}: ${entry ? `replaced in Vercel (${(entry.target ?? []).join(", ")})` : "saved in Vercel production"} as ${type}`);
-  return { ok: true };
-}
-
-/** What Vercel production holds for `key`: { missing }, { sensitive } (can't be read back), { value } or { error }. */
-async function productionValue({ project, team, headers }, envs, key) {
-  const [entry] = productionEntries(envs, key);
-  if (!entry) return { missing: true };
-  if (entry.type === "sensitive") return { sensitive: true };
-  const read = await call(`https://api.vercel.com/v1/projects/${project}/env/${encodeURIComponent(entry.id)}?${team}`, { headers });
-  return read.ok ? { value: clean(read.body?.value) } : { error: errorText(read) };
-}
-
-const shownValue = (found) => (found.missing ? "not set" : found.sensitive ? "sensitive" : found.error ? `unreadable (${found.error})` : found.value);
-
 /** Keeps the product's display name (it shows on Checkout and invoices) as the plan's; logs or FAILs. */
 async function stripeProductName(stripe, plan, product) {
   if (!product || typeof product !== "object" || product.name === plan.name) return;
@@ -925,49 +754,6 @@ async function stripePrice(stripe, plan) {
   return created.body.id;
 }
 
-/** Puts the price id in Vercel production when it is missing there or names a price this mode doesn't have; true when production changed. */
-async function stripePriceEnv(stripe, vercel, envs, plan, priceId) {
-  const current = await productionValue(vercel, envs, plan.envName);
-  const save = async () => {
-    const saved = await putProductionEnv(vercel, envs, plan.envName, priceId, "encrypted");
-    if (!saved.ok) fail(`${plan.envName}: Vercel ${saved.error}`);
-    return saved.ok;
-  };
-  if (current.missing) {
-    if (!apply || !priceId) {
-      console.log(`  ${plan.envName}: not in Vercel production (${apply ? "no price to point at" : "would set"})`);
-      return false;
-    }
-    return save();
-  }
-  // A sensitive value can't be read back, so it can't be compared.
-  if (!priceId || current.sensitive) {
-    console.log(`  ${plan.envName}: set in Vercel production${priceId ? ` (sensitive, not compared; if it is not the ${stripeMode()}-mode ${plan.lookupKey} price, delete it in Vercel and run stripe-setup again)` : ""}`);
-    return false;
-  }
-  if (current.error) {
-    fail(`${plan.envName}: Vercel ${current.error}`);
-    return false;
-  }
-  if (current.value === priceId) {
-    console.log(`  ${plan.envName}: set in Vercel production (the ${plan.lookupKey} price)`);
-    return false;
-  }
-  // A price from the other mode (or one deleted) is unknown to this key, so it is replaced; another price
-  // in this mode is a decision.
-  const known = /^price_[A-Za-z0-9]+$/.test(current.value) ? await stripe.get(`/prices/${encodeURIComponent(current.value)}`) : { status: 404 };
-  if (known.status === 404) {
-    if (!apply) {
-      console.log(`  ${plan.envName}: Vercel production names a price this ${stripeMode()}-mode account doesn't have (would replace with ${plan.lookupKey})`);
-      return false;
-    }
-    return save();
-  }
-  if (!known.ok) fail(`${plan.envName}: checking the price Vercel production names, ${errorText(known)}`);
-  else fail(`${plan.envName}: Vercel production points at a different price than ${plan.lookupKey}; left unchanged (correct it in GitHub and run Sync Vercel env, or delete it in Vercel and run stripe-setup again)`);
-  return false;
-}
-
 /** Every webhook endpoint on the account; null after a FAIL line. */
 async function stripeEndpoints(stripe) {
   const all = [];
@@ -986,44 +772,10 @@ async function stripeEndpoints(stripe) {
   return all;
 }
 
-/** Finds or (apply) creates one endpoint and saves a new signing secret in Vercel; true when production changed. */
-async function stripeEndpoint(stripe, vercel, envs, endpoints, spec) {
-  const url = `${siteOrigin()}${spec.path}`;
-  const label = `${spec.connect ? "Connect" : "account"} webhook ${spec.path}`;
-  // The API doesn't say whether an endpoint is a Connect one, so the URL (one path per endpoint) finds it.
-  const found = endpoints.find((endpoint) => endpoint.url === url);
-  if (found) {
-    const enabled = found.enabled_events ?? [];
-    const absent = enabled.includes("*") ? [] : spec.events.filter((event) => !enabled.includes(event));
-    console.log(`  ${label}: exists, ${found.status}${absent.length ? `, missing events ${absent.join(", ")}${apply ? "" : " (would add)"}` : ", every event enabled"}`);
-    if (found.status !== "enabled") fail(`${label} is ${found.status} in Stripe; enable it there`);
-    if (absent.length && apply) {
-      // Adding events keeps the signing secret; events already enabled stay enabled.
-      const events = [...new Set([...enabled, ...spec.events])];
-      const updated = await stripe.post(`/webhook_endpoints/${encodeURIComponent(found.id)}`, events.map((event) => ["enabled_events[]", event]));
-      if (updated.ok) console.log(`    events added: ${absent.join(", ")}`);
-      else fail(`${label}: adding events failed, ${errorText(updated)}`);
-    }
-    if (!vercel) return false;
-    if (productionEntries(envs, spec.secretName).length) {
-      // Not comparable (sensitive): after a switch of mode it must be this mode's endpoint secret.
-      console.log(`    ${spec.secretName}: set in Vercel production (must be this ${stripeMode()}-mode endpoint's signing secret)`);
-    } else {
-      // Stripe's API returns a signing secret only when the endpoint is made. Never delete or roll it here.
-      fail(
-        `${spec.secretName} is not in Vercel production, and the API only returns a signing secret when an endpoint is created; the endpoint was left as it is. ` +
-          `Either reveal its signing secret in Stripe (${stripeMode()} mode) > Developers > Webhooks > ${url}, save it as the GitHub secret ${spec.secretName} and run Sync Vercel env; ` +
-          "or delete that endpoint in Stripe and run stripe-setup again.",
-      );
-    }
-    return false;
-  }
-  if (!apply) {
-    console.log(`  ${label}: missing (would create with ${spec.events.length} events and save ${spec.secretName} in Vercel production)`);
-    return false;
-  }
+/** Creates one endpoint and puts its signing secret on the Worker; true when both worked. */
+async function createStripeEndpoint(stripe, worker, spec, label) {
   const created = await stripe.post("/webhook_endpoints", [
-    ["url", url],
+    ["url", `${siteOrigin()}${spec.path}`],
     ["description", spec.description],
     ["metadata[app]", "autofix"],
     ...(spec.connect ? [["connect", "true"]] : []),
@@ -1033,16 +785,61 @@ async function stripeEndpoint(stripe, vercel, envs, endpoints, spec) {
     fail(`${label}: create failed, ${errorText(created)}`);
     return false;
   }
-  console.log(`  ${label}: created with ${spec.events.length} events`);
-  const secret = created.body?.secret;
-  const saved = typeof secret === "string" && secret.startsWith("whsec_") ? await putProductionEnv(vercel, envs, spec.secretName, secret, "sensitive") : { ok: false, error: "Stripe returned no signing secret" };
-  if (!saved.ok) {
+  console.log(`  ${label}: created (${created.body?.id}) with ${spec.events.length} events`);
+  try {
+    const secret = created.body?.secret;
+    if (typeof secret !== "string" || !secret.startsWith("whsec_")) throw new Error("Stripe returned no signing secret");
+    await worker.put(spec.secretName, secret);
+  } catch (error) {
     fail(
-      `${spec.secretName}: not saved in Vercel (${saved.error}). Reveal the new endpoint's signing secret in Stripe (${stripeMode()} mode) > Developers > Webhooks > ${url}, ` +
-        `save it as the GitHub secret ${spec.secretName} and run Sync Vercel env; or delete that endpoint in Stripe and run stripe-setup again.`,
+      `${spec.secretName}: not saved on the Worker (${error instanceof Error ? error.message : error}). Reveal the signing secret of ${created.body?.id} in Stripe ` +
+        `(${stripeMode()} mode) > Developers > Webhooks, save it as the GitHub secret ${spec.secretName} and run Publish.`,
     );
+    return false;
   }
-  return saved.ok;
+  console.log(`    ${spec.secretName}: saved on the Worker`);
+  return true;
+}
+
+/**
+ * One endpoint per path. A missing one is created. One whose signing secret the Worker doesn't hold is
+ * replaced: Stripe returns a signing secret only when an endpoint is made, so (apply) a new one is created at
+ * the same address and, once its secret is saved, the old one is switched off, never deleted.
+ */
+async function stripeEndpoint(stripe, worker, endpoints, spec) {
+  const url = `${siteOrigin()}${spec.path}`;
+  const label = `${spec.connect ? "Connect" : "account"} webhook ${spec.path}`;
+  // The API doesn't say whether an endpoint is a Connect one, so the URL (one path per endpoint) finds it.
+  const active = endpoints.filter((endpoint) => endpoint.url === url && endpoint.status === "enabled");
+  const [found] = active;
+  if (!found) {
+    if (apply) await createStripeEndpoint(stripe, worker, spec, label);
+    else console.log(`  ${label}: missing or switched off (would create it with ${spec.events.length} events and save ${spec.secretName} on the Worker)`);
+    return;
+  }
+  if (worker && !worker.names.has(spec.secretName)) {
+    if (!apply) {
+      console.log(`  ${label}: exists, but the Worker has no ${spec.secretName} (would create a new one at the same address and switch the old one off)`);
+      return;
+    }
+    if (!(await createStripeEndpoint(stripe, worker, spec, label))) return;
+    for (const old of active) {
+      const disabled = await stripe.post(`/webhook_endpoints/${encodeURIComponent(old.id)}`, [["disabled", "true"]]);
+      if (disabled.ok) console.log(`    ${old.id}: the old one, switched off`);
+      else fail(`${label}: switching off the old endpoint ${old.id} failed, ${errorText(disabled)}`);
+    }
+    return;
+  }
+  const enabled = found.enabled_events ?? [];
+  const absent = enabled.includes("*") ? [] : spec.events.filter((event) => !enabled.includes(event));
+  console.log(`  ${label}: exists, enabled${absent.length ? `, missing events ${absent.join(", ")}${apply ? "" : " (would add)"}` : ", every event enabled"}`);
+  if (absent.length && apply) {
+    // Adding events keeps the signing secret; events already enabled stay enabled.
+    const events = [...new Set([...enabled, ...spec.events])];
+    const updated = await stripe.post(`/webhook_endpoints/${encodeURIComponent(found.id)}`, events.map((event) => ["enabled_events[]", event]));
+    if (updated.ok) console.log(`    events added: ${absent.join(", ")}`);
+    else fail(`${label}: adding events failed, ${errorText(updated)}`);
+  }
 }
 
 // Read only: whether Connect answers in this mode. Never creates a connected account.
@@ -1079,50 +876,29 @@ async function stripeSetup() {
   if (badAmounts.length) return fail(`${badAmounts.join(", ")} must be a whole number of pence; nothing was read or changed`);
   const stripe = stripeApi(env("STRIPE_SECRET_KEY"));
 
-  // A new endpoint's signing secret goes straight to Vercel: without Vercel, nothing is created.
-  let vercel = null;
-  let envs = [];
-  if (missing(["VERCEL_API_TOKEN", "VERCEL_PROJECT_ID", "VERCEL_TEAM_ID"])) {
-    if (apply) return fail("Vercel is not configured; nothing was created in Stripe");
+  // A new endpoint's signing secret goes straight to the Worker: without it, nothing is created.
+  let worker = null;
+  if (missing(["CLOUDFLARE_API_TOKEN"])) {
+    if (apply) return fail("Cloudflare is not configured; nothing was created in Stripe");
   } else {
-    const api = vercelApi();
-    const listed = await vercelEnvs(api);
-    if (listed.list.ok) {
-      vercel = api;
-      envs = listed.envs;
-    } else {
-      fail(`Vercel env list: ${errorText(listed.list)}`);
+    try {
+      worker = await workerSecrets(env("CLOUDFLARE_API_TOKEN"));
+    } catch (error) {
+      fail(`the Worker's secrets: ${error instanceof Error ? error.message : error}`);
       if (apply) return console.log("  nothing was created in Stripe");
-    }
-  }
-
-  // What production runs: its key, prices and webhook secrets must all be from one mode.
-  if (vercel) {
-    const liveMode = await productionValue(vercel, envs, "STRIPE_LIVE_MODE");
-    const vat = await productionValue(vercel, envs, "BILLING_COLLECT_VAT");
-    console.log(`  Vercel production: STRIPE_LIVE_MODE=${shownValue(liveMode)} BILLING_COLLECT_VAT=${shownValue(vat)}`);
-    const productionMode = liveMode.value === "true" ? "live" : liveMode.missing || liveMode.value !== undefined ? "test" : null;
-    if (productionMode && productionMode !== stripeMode()) {
-      fail(`Vercel production runs billing in ${productionMode} mode but this run is ${stripeMode()} mode; run Sync Vercel env so its STRIPE_SECRET_KEY and STRIPE_LIVE_MODE match these prices`);
     }
   }
 
   await stripeConnect(stripe);
   await stripeTax(stripe);
 
-  let productionChanged = false;
-  for (const plan of STRIPE_PRICES) {
-    const priceId = await stripePrice(stripe, plan);
-    if (vercel && (await stripePriceEnv(stripe, vercel, envs, plan, priceId))) productionChanged = true;
-  }
+  // The price ids reach the app with each publish: cloudflare-settings.mjs finds them by lookup key.
+  for (const plan of STRIPE_PRICES) await stripePrice(stripe, plan);
   const endpoints = await stripeEndpoints(stripe);
   if (endpoints) {
-    for (const spec of STRIPE_ENDPOINTS) {
-      if (await stripeEndpoint(stripe, vercel, envs, endpoints, spec)) productionChanged = true;
-    }
+    for (const spec of STRIPE_ENDPOINTS) await stripeEndpoint(stripe, worker, endpoints, spec);
   }
   console.log("  BILLING_PROVIDER, PAYMENTS_PROVIDER: not changed here (they are switched on separately)");
-  if (productionChanged) await redeployProduction(vercel, "production redeployed with the Stripe settings");
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -1130,15 +906,11 @@ async function stripeSetup() {
 const run = {
   report: async () => {
     keysLine();
-    await vercelDomains();
-    await vercelSecrets();
     await twilioWebhooks();
     await resendDomain();
     await supabase();
     await stripeSetup();
   },
-  "vercel-domains": vercelDomains,
-  "vercel-secrets": vercelSecrets,
   "twilio-webhooks": twilioWebhooks,
   "twilio-number": twilioNumber,
   "twilio-buy-mobile": twilioBuyMobile,

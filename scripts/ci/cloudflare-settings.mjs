@@ -47,6 +47,28 @@ if (stripeKey && !(stripeLive ? /^(sk|rk)_live_/ : /^(sk|rk)_test_/).test(stripe
   );
 }
 
+// The price ids of Pitline's own plans: not in GitHub, so found in Stripe by the lookup keys that Launch ops'
+// stripe-setup gives them (scripts/ci/launch-ops.mjs), with the key the app itself will use.
+const PRICES = { STRIPE_PRICE_ESSENTIALS: "autofix_essentials_monthly", STRIPE_PRICE_PRO: "autofix_pro_monthly", STRIPE_PRICE_EXTRA_SITE: "autofix_extra_site_monthly" };
+const wanted = Object.entries(PRICES).filter(([name]) => !settings.has(name));
+if (settings.has("STRIPE_SECRET_KEY") && wanted.length) {
+  const query = new URLSearchParams([["active", "true"], ...wanted.map(([, lookupKey]) => ["lookup_keys[]", lookupKey])]);
+  const response = await fetch(`https://api.stripe.com/v1/prices?${query}`, {
+    headers: { Authorization: `Bearer ${settings.get("STRIPE_SECRET_KEY").value}` },
+    signal: AbortSignal.timeout(30_000),
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    console.error(`cloudflare-settings: Stripe answered ${response.status} for the price ids: ${body.error?.message ?? ""}`);
+    process.exit(1);
+  }
+  for (const [name, lookupKey] of wanted) {
+    const price = (body.data ?? []).find((entry) => entry.lookup_key === lookupKey);
+    if (price) settings.set(name, { value: price.id, secret: false });
+    console.log(`${name}: ${price ? `found in Stripe by ${lookupKey}` : `no active price ${lookupKey} in Stripe; run Launch ops, stripe-setup`}`);
+  }
+}
+
 const missing = ["NEXT_PUBLIC_SITE_URL", "NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "SUPABASE_SECRET_KEY", "CRON_SECRET"].filter((name) => !settings.has(name));
 if (missing.length) {
   console.error(`cloudflare-settings: Pitline can't run without ${missing.join(", ")}.`);
