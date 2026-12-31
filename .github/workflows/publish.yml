@@ -153,11 +153,7 @@ jobs:
             node -e 'const r = JSON.parse(require("fs").readFileSync(0, "utf8")).result; if (r.length !== 1) throw new Error(`the key reaches ${r.length} accounts, expected one`); console.log(r[0].id)')
           export CLOUDFLARE_ACCOUNT_ID
           pnpm exec opennextjs-cloudflare populateCache remote
-          # Until the domain moves, the app takes its own test address for the admin host, as it did *.vercel.app.
-          test_host=$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" |
-            node -e 'console.log("pitline-web." + JSON.parse(require("fs").readFileSync(0, "utf8")).result.subdomain + ".workers.dev")')
-          pnpm exec wrangler deploy --secrets-file "$RUNNER_TEMP/settings.json" --var "VERCEL_URL:$test_host" --message "$GITHUB_SHA"
+          pnpm exec wrangler deploy --secrets-file "$RUNNER_TEMP/settings.json" --message "$GITHUB_SHA"
       - name: Remove the settings file
         if: always()
         run: rm -f "$RUNNER_TEMP/settings.json"

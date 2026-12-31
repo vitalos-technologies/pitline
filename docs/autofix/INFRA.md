@@ -53,12 +53,12 @@ Django super admin deploy (D18, A416, A417, D25): `.github/workflows/superadmin-
 
 ## Cloudflare (the app's host from January 2027)
 
-The app moves from Vercel to a Cloudflare Worker, `pitline-web`, built with OpenNext. Until the domain has moved, the rest of this page still describes Vercel.
+Since 31 Dec 2026 the app runs on a Cloudflare Worker, `pitline-web`, built with OpenNext, instead of Vercel. `pitline.co.uk`, `www` and `*.pitline.co.uk` are proxied records in the `pitline.co.uk` zone that lead to it. Where the rest of this page says Vercel for the app's hosting, read this section.
 
 - **Publish:** `.github/workflows/publish.yml`, after a merge to `main` that touches the app, or by hand. It builds with the repository's secrets and variables and uploads them together with the app (`scripts/ci/cloudflare-settings.mjs`), so GitHub stays the one place they are kept. It needs the repository secret `CLOUDFLARE_API_TOKEN` (Workers: edit).
-- **Visitor address:** `worker.ts` overwrites `x-forwarded-for`, `x-real-ip`, `x-forwarded-host` and `x-forwarded-proto` on every request, as Vercel does, from `cf-connecting-ip` and the request's own address (`src/lib/cloudflare/visitor-headers.ts`). Without that a visitor could choose the address the rate limits count.
+- **Visitor address:** `worker.ts` overwrites `x-forwarded-for`, `x-real-ip`, `x-forwarded-host` and `x-forwarded-proto` on every request, as Vercel does, from `cf-connecting-ip` and the request's own address (`src/lib/cloudflare/visitor-headers.ts`). Without that a visitor could choose the address the rate limits count. It also sends `www` to the plain address and adds `strict-transport-security`, as Vercel did.
 - **`VERCEL_ENV=production`** is set in `wrangler.jsonc`: the app's safety checks (no mock provider, no developer host in production) ask for it by that name.
-- **Daily jobs:** Cloudflare calls `worker.ts` at the times in `wrangler.jsonc`, and it asks `/api/cron/daily` with `CRON_SECRET`. Empty until the domain moves, because the jobs send reminders.
+- **Daily jobs:** Cloudflare calls `worker.ts` at the times in `wrangler.jsonc`, and it asks `/api/cron/daily` with `CRON_SECRET`.
 - **Limits:** 30 seconds of computing per request. Files and pages made at build time are served without running the Worker.
 - **Not there yet:** a garage's own domain (`src/lib/vercel/domains.ts` still talks to Vercel; without its settings the page says that it isn't available), `/superadmin` and the AI front desk's phone relay (their deploy workflows still write their settings to Vercel).
 

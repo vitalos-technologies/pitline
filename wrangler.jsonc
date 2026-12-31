@@ -19,9 +19,14 @@
   "limits": {
     "cpu_ms": 30000
   },
-  // The daily jobs send reminders, so they start only when the domain moves here. Then: "0 11 * * *", which is
-  // 11:00 in London in winter and 12:00 in summer, inside the hours reminders may be sent.
-  "triggers": { "crons": [] },
+  // Once a day: 11:00 in London in winter, 12:00 in summer, inside the hours reminders may be sent.
+  "triggers": { "crons": ["0 11 * * *"] },
+  // Pitline's own address, www (worker.ts sends it on) and every garage's free link. Their DNS records are
+  // proxied and point nowhere (AAAA 100::), because the Worker answers.
+  "routes": [
+    { "pattern": "pitline.co.uk/*", "zone_name": "pitline.co.uk" },
+    { "pattern": "*.pitline.co.uk/*", "zone_name": "pitline.co.uk" }
+  ],
   "observability": {
     "enabled": true
   },
@@ -30,7 +35,6 @@
   "vars": {
     "VERCEL_ENV": "production"
   },
-  // The test address. Off once the domain has moved.
-  "workers_dev": true,
+  "workers_dev": false,
   "preview_urls": false
 }

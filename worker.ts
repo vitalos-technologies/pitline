@@ -1,16 +1,19 @@
 /**
  * The Worker (docs/autofix/INFRA.md, "Cloudflare"): the app as OpenNext builds it, headers a visitor can't
- * forge, and the clock for the daily jobs. Cloudflare calls `scheduled` at the times in wrangler.jsonc.
+ * forge, what Vercel added to every reply, and the clock for the daily jobs. Cloudflare calls `scheduled` at the times in wrangler.jsonc.
  */
 // @ts-expect-error: exists once `pnpm build:cloudflare` has run
 import app from "./.open-next/worker.js";
-import { withTrustedVisitorHeaders } from "./src/lib/cloudflare/visitor-headers";
+import { withTransportSecurity, withTrustedVisitorHeaders, withoutWww } from "./src/lib/cloudflare/visitor-headers";
 
 type Env = { NEXT_PUBLIC_SITE_URL: string; CRON_SECRET: string };
 type Context = { waitUntil(promise: Promise<unknown>): void; passThroughOnException(): void };
 
 const worker = {
-  fetch: (request: Request, env: Env, ctx: Context): Promise<Response> => app.fetch(withTrustedVisitorHeaders(request), env, ctx),
+  async fetch(request: Request, env: Env, ctx: Context): Promise<Response> {
+    const response = withoutWww(request, env.NEXT_PUBLIC_SITE_URL) ?? (await app.fetch(withTrustedVisitorHeaders(request), env, ctx));
+    return withTransportSecurity(response);
+  },
 
   async scheduled(_event: { cron: string }, env: Env, ctx: Context): Promise<void> {
     const request = new Request(new URL("/api/cron/daily", env.NEXT_PUBLIC_SITE_URL), {

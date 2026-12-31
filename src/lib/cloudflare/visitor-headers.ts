@@ -19,3 +19,20 @@ export function withTrustedVisitorHeaders(request: Request): Request {
   headers.set("x-forwarded-proto", url.protocol.replace(/:$/, ""));
   return new Request(request, { headers });
 }
+
+/** `www.` of the site's own address goes to the address without it, for good. Null for every other host. */
+export function withoutWww(request: Request, siteUrl: string): Response | null {
+  const site = new URL(siteUrl);
+  const url = new URL(request.url);
+  if (url.host !== `www.${site.host}`) return null;
+  return Response.redirect(`${site.origin}${url.pathname}${url.search}`, 308);
+}
+
+/** Browsers keep to https for two years, as Vercel told them on every reply. */
+export function withTransportSecurity(response: Response): Response {
+  // A reply without a body to copy (a WebSocket) is passed on as it is.
+  if (response.status === 101) return response;
+  const secured = new Response(response.body, response);
+  if (!secured.headers.has("strict-transport-security")) secured.headers.set("strict-transport-security", "max-age=63072000");
+  return secured;
+}

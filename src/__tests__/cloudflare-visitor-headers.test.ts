@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { withTrustedVisitorHeaders } from "@/lib/cloudflare/visitor-headers";
+import { withTransportSecurity, withTrustedVisitorHeaders, withoutWww } from "@/lib/cloudflare/visitor-headers";
 
 const request = (headers: Record<string, string>, init: RequestInit = {}) =>
   new Request("https://hartley-road.pitline.co.uk/api/enquiries?x=1", { ...init, headers });
@@ -31,5 +31,39 @@ describe("withTrustedVisitorHeaders", () => {
     expect([sent.method, sent.url, sent.headers.get("content-type"), await sent.text()]).toEqual([
       "POST", "https://hartley-road.pitline.co.uk/api/enquiries?x=1", "text/plain", "hello",
     ]);
+  });
+});
+
+describe("withoutWww", () => {
+  const site = "https://pitline.co.uk";
+
+  it("sends www to the plain address, with the same path and query", () => {
+    const reply = withoutWww(new Request("https://www.pitline.co.uk/contact?from=ad"), site);
+    expect([reply?.status, reply?.headers.get("location")]).toEqual([308, "https://pitline.co.uk/contact?from=ad"]);
+  });
+
+  it("never sends anybody to another site", () => {
+    expect(withoutWww(new Request("https://www.pitline.co.uk//evil.example/x"), site)?.headers.get("location")).toBe("https://pitline.co.uk//evil.example/x");
+  });
+
+  it("leaves the site itself and the garages alone", () => {
+    for (const url of ["https://pitline.co.uk/", "https://hartley-road.pitline.co.uk/", "https://www.theirgarage.co.uk/"]) {
+      expect(withoutWww(new Request(url), site)).toBeNull();
+    }
+  });
+});
+
+describe("withTransportSecurity", () => {
+  it("adds the header and keeps the rest of the reply, every cookie included", async () => {
+    const headers = new Headers({ "content-type": "text/plain" });
+    headers.append("set-cookie", "a=1");
+    headers.append("set-cookie", "b=2");
+    const reply = withTransportSecurity(new Response("hello", { status: 201, headers }));
+    expect([reply.status, reply.headers.get("strict-transport-security"), reply.headers.getSetCookie(), await reply.text()]).toEqual([201, "max-age=63072000", ["a=1", "b=2"], "hello"]);
+  });
+
+  it("does not replace a stricter one", () => {
+    const strict = "max-age=63072000; includeSubDomains; preload";
+    expect(withTransportSecurity(new Response(null, { headers: { "strict-transport-security": strict } })).headers.get("strict-transport-security")).toBe(strict);
   });
 });
