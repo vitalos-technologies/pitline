@@ -19,7 +19,7 @@ Pitline (formerly Autofix; internal names such as `AUTOFIX_*`, `x-autofix-*` and
 
 ## Stack and commands
 
-Node 22, pnpm 10.12.1, Next.js 16 (App Router, read `node_modules/next/dist/docs/` before using an API), React 19, Tailwind 4, Supabase (Postgres, Auth, Storage), zod, react-hook-form, Resend, Sentry, Vitest, Playwright.
+Node 22, pnpm 10.12.1, Next.js 16 (App Router, read `node_modules/next/dist/docs/` before using an API), React 19, Tailwind 4, Supabase (Postgres, Auth, Storage), zod, Resend, Sentry, Vitest, Playwright.
 
 ```bash
 pnpm install
