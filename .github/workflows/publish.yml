@@ -4,11 +4,10 @@ name: Publish
 # repository's secrets and variables named below; scripts/ci/cloudflare-settings.mjs passes them on, and one
 # not set in GitHub yet is skipped. After a merge to main that touches the app, or by hand after changing a
 # secret or variable. To add a name, add it here (SECRET__ for secrets, VAR__ for plain settings).
-# Until the move is merged, a push to its branch publishes too.
 on:
   workflow_dispatch:
   push:
-    branches: [main, claude/cloudflare-hosting]
+    branches: [main]
     paths:
       - "src/**"
       - "public/**"
@@ -30,7 +29,7 @@ concurrency:
 
 jobs:
   publish:
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/cloudflare-hosting'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:

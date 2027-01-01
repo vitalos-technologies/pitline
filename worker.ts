@@ -4,14 +4,17 @@
  */
 // @ts-expect-error: exists once `pnpm build:cloudflare` has run
 import app from "./.open-next/worker.js";
-import { withTransportSecurity, withTrustedVisitorHeaders, withoutWww } from "./src/lib/cloudflare/visitor-headers";
+import { withTransportSecurity, withTrustedVisitorHeaders, withoutHttp, withoutWww } from "./src/lib/cloudflare/visitor-headers";
 
 type Env = { NEXT_PUBLIC_SITE_URL: string; CRON_SECRET: string };
 type Context = { waitUntil(promise: Promise<unknown>): void; passThroughOnException(): void };
 
 const worker = {
   async fetch(request: Request, env: Env, ctx: Context): Promise<Response> {
-    const response = withoutWww(request, env.NEXT_PUBLIC_SITE_URL) ?? (await app.fetch(withTrustedVisitorHeaders(request), env, ctx));
+    const response =
+      withoutWww(request, env.NEXT_PUBLIC_SITE_URL) ??
+      withoutHttp(request, env.NEXT_PUBLIC_SITE_URL) ??
+      (await app.fetch(withTrustedVisitorHeaders(request), env, ctx));
     return withTransportSecurity(response);
   },
 
