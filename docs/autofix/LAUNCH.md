@@ -25,7 +25,7 @@ From `.env.example`, `src/lib/env.ts` (`requiredProductionVariables`, `requiredB
 
 ### Core
 
-The app's own random secrets (`CRON_SECRET`, `BOOKING_MANAGEMENT_SECRET`, `BOOKING_STATE_SECRET`, `VEHICLE_FACTS_PEPPER`, `AGENT_TOKEN_PEPPER`) are repository secrets, and `publish.yml` passes them to the Worker (D29). Never replace one: that revokes agent tokens, retires sent manage and unsubscribe links, or empties the vehicle cache.
+The app's own random secrets (`CRON_SECRET`, `BOOKING_MANAGEMENT_SECRET`, `BOOKING_STATE_SECRET`, `VEHICLE_FACTS_PEPPER`, `AGENT_TOKEN_PEPPER`) are repository secrets, and `publish.yml` passes them to the Worker (D29). Never replace one: that revokes agent tokens, retires sent manage and unsubscribe links, or empties the vehicle cache. `ACCOUNTING_TOKEN_KEY` (32 random bytes as hex) is on the Worker only, like the Stripe webhook secrets: a publish leaves it as it is, and replacing it makes every garage connect its accounting package again.
 
 | Variable | Value / source | Secret | Required |
 | --- | --- | --- | --- |
