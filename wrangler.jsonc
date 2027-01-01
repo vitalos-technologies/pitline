@@ -25,7 +25,10 @@
   // proxied and point nowhere (AAAA 100::), because the Worker answers.
   "routes": [
     { "pattern": "pitline.co.uk/*", "zone_name": "pitline.co.uk" },
-    { "pattern": "*.pitline.co.uk/*", "zone_name": "pitline.co.uk" }
+    { "pattern": "*.pitline.co.uk/*", "zone_name": "pitline.co.uk" },
+    // The old admin address: it leads here, and still takes webhooks (src/lib/tenancy/legacy-hosts.ts). Publishing
+    // replaces the Worker's whole list of routes, so it has to be in it.
+    { "pattern": "autofix.vitalos.co.uk/*", "zone_name": "vitalos.co.uk" }
   ],
   "observability": {
     "enabled": true
