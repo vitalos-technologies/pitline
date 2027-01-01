@@ -1,0 +1,40 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "pitline-web",
+  "main": "worker.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": [
+    "nodejs_compat",
+    "global_fetch_strictly_public"
+  ],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  // Next to the Supabase project in London: every page asks it several things.
+  "placement": {
+    "region": "aws:eu-west-2"
+  },
+  // A request that computes for longer than this is stopped, so a loop can't run up a bill.
+  "limits": {
+    "cpu_ms": 30000
+  },
+  // Once a day: 11:00 in London in winter, 12:00 in summer, inside the hours reminders may be sent.
+  "triggers": { "crons": ["0 11 * * *"] },
+  // Pitline's own address, www (worker.ts sends it on) and every garage's free link. Their DNS records are
+  // proxied and point nowhere (AAAA 100::), because the Worker answers.
+  "routes": [
+    { "pattern": "pitline.co.uk/*", "zone_name": "pitline.co.uk" },
+    { "pattern": "*.pitline.co.uk/*", "zone_name": "pitline.co.uk" }
+  ],
+  "observability": {
+    "enabled": true
+  },
+  // What the app's safety checks ask for (no mock provider, no developer host). Everything else comes from
+  // the repository's secrets and variables: .github/workflows/publish.yml.
+  "vars": {
+    "VERCEL_ENV": "production"
+  },
+  "workers_dev": false,
+  "preview_urls": false
+}

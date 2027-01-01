@@ -125,7 +125,7 @@ jobs:
       - name: Deploy to Cloud Run
         env:
           SENTRY_DSN: ${{ secrets.SUPERADMIN_SENTRY_DSN }}
-          # The account Pitline records voicemails on (the same secrets the Vercel sync uses).
+          # The account Pitline records voicemails on (the same secrets the app is published with).
           TWILIO_ACCOUNT_SID: ${{ secrets.TWILIO_ACCOUNT_SID }}
           TWILIO_AUTH_TOKEN: ${{ secrets.TWILIO_AUTH_TOKEN }}
           DB_ENV_FILE: ${{ runner.temp }}/db.env
@@ -150,15 +150,13 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
-      - name: Point pitline.co.uk/superadmin at it (Vercel env, production redeploy)
+      - name: Point pitline.co.uk/superadmin at it (the Worker's secrets, at once)
         env:
-          VERCEL_API_TOKEN: ${{ secrets.VERCEL_API_TOKEN }}
-          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
-          VERCEL_TEAM_ID: ${{ vars.VERCEL_TEAM_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
           set -a; . "$RUNNER_TEMP/deploy.env"; set +a
           echo "::add-mask::$SUPERADMIN_PROXY_SECRET"
-          node scripts/ci/superadmin-vercel.mjs
+          node scripts/ci/worker-secrets.mjs SUPERADMIN_ORIGIN SUPERADMIN_PROXY_SECRET
 
       - name: Live check
         run: |

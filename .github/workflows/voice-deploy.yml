@@ -2,7 +2,7 @@ name: Voice desk deploy
 
 # Deploys pitline-voice (services/voice: the AI front desk on calls, Twilio ConversationRelay + Claude) to
 # Cloud Run in GCP project vitalos-workforce (europe-west2, London; moved from Azure Container Apps on
-# 1 Nov 2026, D25), scale to zero, and connects the Pitline app to it (Vercel VOICE_RELAY_URL and
+# 1 Nov 2026, D25), scale to zero, and connects the Pitline app to it (the Worker's VOICE_RELAY_URL and
 # VOICE_RELAY_SECRET, production redeploy). Run by hand: Actions > Voice desk deploy > Run workflow.
 #   CHECK   reports which secrets are set (names only), checks the GCP sign-in, and deploys nothing.
 #   DEPLOY  deploys. Without a Claude key (ANTHROPIC_API_KEY, or one already in Secret Manager) the service
@@ -14,7 +14,7 @@ name: Voice desk deploy
 #
 # Signs in to GCP with Workload Identity Federation (no key): repository variables
 # GCP_WORKLOAD_IDENTITY_PROVIDER and GCP_DEPLOY_SERVICE_ACCOUNT override the defaults below
-# (docs/autofix/INFRA.md, "Cloud Run"). Repository secrets: VERCEL_API_TOKEN, ANTHROPIC_API_KEY (Claude,
+# (docs/autofix/INFRA.md, "Cloud Run"). Repository secrets: CLOUDFLARE_API_TOKEN, ANTHROPIC_API_KEY (Claude,
 # production) and optionally TWILIO_AUTH_TOKEN (checks Twilio's signature on the relay too); without them
 # the values already in Secret Manager are kept.
 on:
@@ -54,14 +54,12 @@ jobs:
 
       - name: Check the secrets are set (names only)
         env:
-          VERCEL_API_TOKEN: ${{ secrets.VERCEL_API_TOKEN }}
-          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
-          VERCEL_TEAM_ID: ${{ vars.VERCEL_TEAM_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           TWILIO_AUTH_TOKEN: ${{ secrets.TWILIO_AUTH_TOKEN }}
         run: |
           missing=0
-          for name in VERCEL_API_TOKEN VERCEL_PROJECT_ID VERCEL_TEAM_ID; do
+          for name in CLOUDFLARE_API_TOKEN; do
             if [[ -z "${!name}" ]]; then echo "::error::$name is not set (services/voice/README.md, Deploy)"; missing=1; else echo "$name is set"; fi
           done
           for name in ANTHROPIC_API_KEY TWILIO_AUTH_TOKEN; do
@@ -150,12 +148,10 @@ jobs:
           echo "relay without a claim: $code"
           [[ "$code" == 403 || "$code" == 503 ]]
 
-      - name: Point the Pitline app at it (Vercel env, production redeploy)
+      - name: Point the Pitline app at it (the Worker's secrets, at once)
         if: inputs.confirm == 'DEPLOY'
         env:
-          VERCEL_API_TOKEN: ${{ secrets.VERCEL_API_TOKEN }}
-          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
-          VERCEL_TEAM_ID: ${{ vars.VERCEL_TEAM_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
           set -a; . "$RUNNER_TEMP/voice.env"; set +a
           echo "::add-mask::$VOICE_RELAY_SECRET"
@@ -163,7 +159,7 @@ jobs:
             echo "::warning::No Claude key on the service yet: the Pitline app is not pointed at it, so missed calls keep the voicemail and text-back."
             exit 0
           fi
-          node scripts/ci/voice-vercel.mjs
+          node scripts/ci/worker-secrets.mjs VOICE_RELAY_URL VOICE_RELAY_SECRET
 
       - name: Clean up
         if: always()
