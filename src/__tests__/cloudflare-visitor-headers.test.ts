@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { withTransportSecurity, withTrustedVisitorHeaders, withoutWww } from "@/lib/cloudflare/visitor-headers";
+import { withTransportSecurity, withTrustedVisitorHeaders, withoutHttp, withoutWww } from "@/lib/cloudflare/visitor-headers";
 
 const request = (headers: Record<string, string>, init: RequestInit = {}) =>
   new Request("https://hartley-road.pitline.co.uk/api/enquiries?x=1", { ...init, headers });
@@ -50,6 +50,21 @@ describe("withoutWww", () => {
     for (const url of ["https://pitline.co.uk/", "https://hartley-road.pitline.co.uk/", "https://www.theirgarage.co.uk/"]) {
       expect(withoutWww(new Request(url), site)).toBeNull();
     }
+  });
+});
+
+describe("withoutHttp", () => {
+  const goesTo = (url: string, site = "https://pitline.co.uk") => withoutHttp(new Request(url), site)?.headers.get("location") ?? null;
+
+  it("sends http to https on the same host, garages included, with the path and query", () => {
+    expect(goesTo("http://pitline.co.uk/")).toBe("https://pitline.co.uk/");
+    expect(goesTo("http://hartley-road.pitline.co.uk/book?x=1")).toBe("https://hartley-road.pitline.co.uk/book?x=1");
+    expect(withoutHttp(new Request("http://pitline.co.uk/"), "https://pitline.co.uk")?.status).toBe(308);
+  });
+
+  it("leaves https and a local copy alone", () => {
+    expect(goesTo("https://pitline.co.uk/")).toBeNull();
+    expect(goesTo("http://hartley-road.localhost:3000/", "http://localhost:3000")).toBeNull();
   });
 });
 

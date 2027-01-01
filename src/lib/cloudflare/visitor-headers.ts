@@ -28,6 +28,17 @@ export function withoutWww(request: Request, siteUrl: string): Response | null {
   return Response.redirect(`${site.origin}${url.pathname}${url.search}`, 308);
 }
 
+/**
+ * http:// goes to the same address on https, as Vercel did by itself. Null on https, and for a copy of the
+ * site that itself runs on http (a local one).
+ */
+export function withoutHttp(request: Request, siteUrl: string): Response | null {
+  const url = new URL(request.url);
+  if (url.protocol !== "http:" || new URL(siteUrl).protocol !== "https:") return null;
+  url.protocol = "https:";
+  return Response.redirect(url.href, 308);
+}
+
 /** Browsers keep to https for two years, as Vercel told them on every reply. */
 export function withTransportSecurity(response: Response): Response {
   // A reply without a body to copy (a WebSocket) is passed on as it is.
